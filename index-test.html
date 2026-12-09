@@ -9811,7 +9811,7 @@ function fxWizard() {
   fxDraft = { g: "f", m: 0, s: 3 };
   document.body.insertAdjacentHTML(
     "beforeend",
-    `<div id="fx-wiz" role="dialog" aria-modal="true" aria-label="Créer ton profil"><div class="fx-wiz-in"><div class="fx-logo">MON D.E</div><h1>Bienvenue !</h1><p class="sub">Dis-nous comment t'appeler et choisis ton avatar. Ces informations restent sur ton téléphone.</p><label class="fx-lab">Ton prénom ou ton nom<input id="fx-name" class="search-box" style="padding-left:14px" maxlength="24" autocomplete="given-name" placeholder="Ex : Marc" oninput="document.getElementById('fx-nerr').textContent=''"></label><div id="fx-nerr" class="fx-err" role="alert"></div>${fxPickerHTML()}<p><button class="b" id="fx-wgo">Commencer</button></p></div></div>`,
+    `<div id="fx-wiz" role="dialog" aria-modal="true" aria-label="Créer ton profil"><div class="fx-wiz-in"><div class="fx-logo">MON D.E</div><h1>Bienvenue !</h1><p class="sub">Dis-nous comment t'appeler, choisis ton avatar ou une photo, et ta filière.</p><label class="fx-lab">Ton prénom ou ton nom<input id="fx-name" class="search-box" style="padding-left:14px" maxlength="24" autocomplete="given-name" placeholder="Ex : Marc" oninput="document.getElementById('fx-nerr').textContent=''"></label><div id="fx-nerr" class="fx-err" role="alert"></div>${fxPickerHTML()}<p><button class="b" id="fx-wgo">Commencer</button></p></div></div>`,
   );
   fxPickerPaint();
   document.getElementById("fx-wgo").onclick = () =>
@@ -10352,7 +10352,7 @@ async function sbIn() {
   if (!c) return;
   sbMsg("Connexion…", true);
   const r = await sbFetch("/auth/v1/token?grant_type=password", { method: "POST", body: JSON.stringify(c) });
-  if (r.ok && sbSetSess(r.j)) { gaTrack("compte_connexion"); sbAccount(); sbMsg("Connecté.", true); } else sbMsg(sbErr(r), false);
+  if (r.ok && sbSetSess(r.j)) { gaTrack("compte_connexion"); sbLoadProfile().then((ok) => ok && fxHdr()); sbAccount(); sbMsg("Connecté.", true); } else sbMsg(sbErr(r), false);
 }
 async function sbUpAcc() {
   const c = sbCred();
@@ -10400,6 +10400,169 @@ function sbOut() {
   sbAccount();
   sbMsg("Déconnecté. Ta progression reste sur ce téléphone.", true);
 }
+
+/* ===== Inscription + profil complet : nom, avatar ou photo, filière (version test) ===== */
+const FX_FIL = ["IDE", "SFM", "AXI/AXO", "TBM"];
+const _fxPickerHTML = fxPickerHTML;
+fxPickerHTML = function () {
+  return (
+    _fxPickerHTML() +
+    `<div class="sec">Photo (facultatif)</div><div class="fx-photo"><button type="button" class="b g" onclick="document.getElementById('fx-ph').click()">Choisir une photo</button> <button type="button" class="b g" id="fx-phx" onclick="fxSet('photo',undefined)" style="display:none">Retirer la photo</button><input id="fx-ph" type="file" accept="image/*" style="display:none" onchange="fxPhotoIn(this)"></div>` +
+    `<div class="sec">Filière</div><div class="fx-seg" id="fx-fil">${FX_FIL.map((f) => `<button type="button" onclick="fxSet('fil','${f}')">${f}</button>`).join("")}</div>`
+  );
+};
+const _fxPickerPaint = fxPickerPaint;
+fxPickerPaint = function () {
+  _fxPickerPaint();
+  const f = document.getElementById("fx-fil");
+  if (!f) return;
+  [...f.children].forEach((b) => b.classList.toggle("on", b.textContent === fxDraft.fil));
+  const x = document.getElementById("fx-phx");
+  if (x) x.style.display = fxDraft.photo ? "" : "none";
+};
+const _fxAv2 = fxAvatar;
+fxAvatar = function (av, size) {
+  if (av && av.photo)
+    return `<span class="av" style="width:${size}px;height:${size}px;background:#ddd"><img src="${av.photo}" alt="" width="${size}" height="${size}" style="width:100%;height:100%;object-fit:cover;display:block"></span>`;
+  return _fxAv2(av, size);
+};
+function fxPhotoIn(inp) {
+  const f = inp.files && inp.files[0];
+  if (!f) return;
+  const r = new FileReader();
+  r.onload = () => {
+    const im = new Image();
+    im.onload = () => {
+      const S = 160,
+        c = document.createElement("canvas");
+      c.width = c.height = S;
+      const m = Math.min(im.width, im.height);
+      c.getContext("2d").drawImage(im, (im.width - m) / 2, (im.height - m) / 2, m, m, 0, 0, S, S);
+      fxSet("photo", c.toDataURL("image/jpeg", 0.8));
+    };
+    im.onerror = () => {
+      const e = document.getElementById("fx-nerr");
+      if (e) e.textContent = "Photo illisible. Choisis-en une autre.";
+    };
+    im.src = r.result;
+  };
+  r.readAsDataURL(f);
+  inp.value = "";
+}
+fxSaveProfile = function (nameId, onDone) {
+  const e = document.getElementById(nameId),
+    v = (e ? e.value : "").trim().replace(/\s+/g, " "),
+    er = document.getElementById("fx-nerr");
+  if (v.length < 2) {
+    if (er) er.textContent = "Entre ton prénom ou ton nom (2 lettres minimum) pour continuer.";
+    if (e) e.focus();
+    return false;
+  }
+  if (!fxDraft.fil) {
+    if (er) er.textContent = "Choisis ta filière pour continuer.";
+    return false;
+  }
+  fxProf = { name: v.slice(0, 24), fil: fxDraft.fil, av: { g: fxDraft.g, m: fxDraft.m, s: fxDraft.s } };
+  if (fxDraft.photo) fxProf.av.photo = fxDraft.photo;
+  uxLS.set("quiz_profile_v1", fxProf);
+  fxHdr();
+  sbPushProfile();
+  onDone();
+  return true;
+};
+const _fxProfileEdit = fxProfileEdit;
+fxProfileEdit = function () {
+  _fxProfileEdit();
+  fxDraft.fil = (fxProf && fxProf.fil) || "";
+  fxPickerPaint();
+};
+async function sbPushProfile() {
+  const s = sbSess();
+  if (!s || !fxProf) return;
+  const t = await sbTok();
+  if (!t) return;
+  await sbFetch(
+    "/rest/v1/profiles?on_conflict=id",
+    {
+      method: "POST",
+      headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+      body: JSON.stringify([{ id: s.uid, display_name: fxProf.name, filiere: fxProf.fil || null, avatar: fxProf.av }]),
+    },
+    t,
+  );
+}
+async function sbLoadProfile() {
+  const s = sbSess();
+  if (!s) return false;
+  const t = await sbTok();
+  if (!t) return false;
+  const r = await sbFetch("/rest/v1/profiles?select=display_name,filiere,avatar&id=eq." + encodeURIComponent(s.uid), {}, t);
+  if (!r.ok || !r.j || !r.j.length || !r.j[0].display_name || !r.j[0].filiere) return false;
+  const p = r.j[0];
+  fxProf = { name: p.display_name, fil: p.filiere, av: p.avatar || { g: "f", m: 0, s: 3 } };
+  uxLS.set("quiz_profile_v1", fxProf);
+  return true;
+}
+const _fxWizProfile = fxWizard;
+fxWizard = function () {
+  if (sbSess() || uxLS.get("monde_auth_skip_v1", false)) return _fxWizProfile();
+  fxSessionModal = true;
+  document.body.insertAdjacentHTML(
+    "beforeend",
+    `<div id="fx-wiz" role="dialog" aria-modal="true" aria-label="Créer ton compte"><div class="fx-wiz-in"><div class="fx-logo">MON D.E</div><h1>Bienvenue !</h1><p class="sub">Crée ton compte pour retrouver ta progression sur un autre téléphone. Tu peux aussi continuer sans compte.</p><label class="fx-lab">E-mail<input id="fx-aem" type="email" class="search-box" style="padding-left:14px" autocomplete="email"></label><label class="fx-lab">Mot de passe (6 caractères minimum)<input id="fx-apw" type="password" class="search-box" style="padding-left:14px" autocomplete="new-password"></label><div id="fx-amsg" class="fx-err" role="alert"></div><p><button class="b" id="fx-asu">Créer mon compte</button><button class="b g" id="fx-ali">J'ai déjà un compte</button></p><p><button class="lnk" id="fx-ask">Continuer sans compte</button></p></div></div>`,
+  );
+  const msg = (t, ok) => {
+    const e = document.getElementById("fx-amsg");
+    if (e) {
+      e.textContent = t;
+      e.style.color = ok ? "var(--ac)" : "#c0392b";
+    }
+  };
+  const cred = () => {
+    const e = (document.getElementById("fx-aem").value || "").trim(),
+      p = document.getElementById("fx-apw").value || "";
+    if (!/^\S+@\S+\.\S+$/.test(e)) return msg("Entre un e-mail valide.", false), null;
+    if (p.length < 6) return msg("Mot de passe : 6 caractères minimum.", false), null;
+    return { email: e, password: p };
+  };
+  const toProfile = () => {
+    const w = document.getElementById("fx-wiz");
+    if (w) w.remove();
+    _fxWizProfile();
+  };
+  document.getElementById("fx-asu").onclick = async () => {
+    const c = cred();
+    if (!c) return;
+    msg("Création du compte…", true);
+    const r = await sbFetch("/auth/v1/signup", { method: "POST", body: JSON.stringify(c) });
+    if (!r.ok) return msg(sbErr(r), false);
+    if (sbSetSess(r.j)) {
+      gaTrack("compte_creation");
+      toProfile();
+    } else msg("Compte créé. Confirme ton e-mail, puis reviens te connecter.", true);
+  };
+  document.getElementById("fx-ali").onclick = async () => {
+    const c = cred();
+    if (!c) return;
+    msg("Connexion…", true);
+    const r = await sbFetch("/auth/v1/token?grant_type=password", { method: "POST", body: JSON.stringify(c) });
+    if (!(r.ok && sbSetSess(r.j))) return msg(sbErr(r), false);
+    gaTrack("compte_connexion");
+    if (await sbLoadProfile()) {
+      uxLS.set("quiz_ui4_seen_v1", true);
+      fxMarkAll();
+      fxHdr();
+      fxModalClose("fx-wiz");
+      const w = document.getElementById("fx-wiz");
+      if (w) w.remove();
+      menu();
+    } else toProfile();
+  };
+  document.getElementById("fx-ask").onclick = () => {
+    uxLS.set("monde_auth_skip_v1", true);
+    toProfile();
+  };
+};
 function pediatrieComp() {
   a.innerHTML = `<section class="rv-hero"><span class="rv-kicker">Révision · Pédiatrie</span><h1>Compléments du résumé</h1><p>Rubriques du résumé de pédiatrie qui ne sont pas dans les chapitres.</p></section><div class="rv-list">` +
     pedRes().map((f, i) => `<button class="rv-chapter" onclick="pediatrieCompLire(${i})"><span class="rv-num">${String(i + 1).padStart(2, "0")}</span><span><b>${pedEsc(f.title)}</b><small>Résumé</small></span><strong>›</strong></button>`).join("") +
