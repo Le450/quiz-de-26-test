@@ -2736,7 +2736,7 @@ main > p { margin: 22px 0 8px; }
   main { max-width: 860px; }
 }
 </style>
-<style id="theme-2027">.fx-hero{background:var(--grad)!important;flex-wrap:wrap}.fx-hero>.b,.fx-hero>button{margin-left:auto}.fx-sj>:only-child{grid-column:1/-1}/* ===== Thème 2027 ===== */
+<style id="theme-2027">.fx-hero{background:var(--grad)!important;gap:12px!important}.fx-ht b{white-space:normal!important}.fx-go{color:#0f766e!important;padding:10px 14px!important}.fx-sj>:only-child{grid-column:1/-1}/* ===== Thème 2027 ===== */
 :root{--bg:#f3f6fb;--fg:#0f172a;--card:#fff;--bd:#e3e8f0;--ac:#0d9488;--ac2:#4f46e5;--mut:#64748b;--ok:#d1fae5;--ko:#fde2e1;--card-shadow:0 1px 2px rgba(15,23,42,.04),0 10px 28px rgba(15,23,42,.07);--badge-bg:#e6f6f4;--grad:linear-gradient(135deg,#0f766e 0%,#0d9488 48%,#4f46e5 130%);--tint:rgba(13,148,136,.08)}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0b1220;--fg:#e8edf6;--card:#131c2e;--bd:#24324b;--ac:#2dd4bf;--ac2:#818cf8;--mut:#94a3b8;--ok:#123d33;--ko:#45201f;--card-shadow:0 1px 2px rgba(0,0,0,.3),0 10px 28px rgba(0,0,0,.35);--badge-bg:#123532;--grad:linear-gradient(135deg,#115e59 0%,#0f766e 50%,#4338ca 130%);--tint:rgba(45,212,191,.1)}}
 :root[data-theme="dark"]{--bg:#0b1220;--fg:#e8edf6;--card:#131c2e;--bd:#24324b;--ac:#2dd4bf;--ac2:#818cf8;--mut:#94a3b8;--ok:#123d33;--ko:#45201f;--card-shadow:0 1px 2px rgba(0,0,0,.3),0 10px 28px rgba(0,0,0,.35);--badge-bg:#123532;--grad:linear-gradient(135deg,#115e59 0%,#0f766e 50%,#4338ca 130%);--tint:rgba(45,212,191,.1)}
@@ -2809,7 +2809,7 @@ input[type=range]{accent-color:var(--ac)}
 .onb-fil button i{font-style:normal;width:40px;height:40px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:13px;color:#fff}
 .onb-fil button b{font-size:17px}.onb-fil button small{color:var(--mut);font-size:12px;line-height:1.35}
 .onb-fil button.on{border-color:var(--ac);background:var(--tint);box-shadow:0 0 0 2px var(--ac) inset}
-.onb-niv{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.onb-niv{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:10px}
 .onb-niv button{border:1.5px solid var(--bd);background:var(--card);border-radius:16px;padding:14px 0;font:inherit;font-weight:800;font-size:17px;color:var(--fg);cursor:pointer}
 .onb-niv button.on{border-color:var(--ac);background:var(--grad);color:#fff;box-shadow:0 8px 18px rgba(13,148,136,.25)}
 .onb-niv button small{display:block;font-size:11px;font-weight:600;opacity:.75}
@@ -9966,7 +9966,7 @@ function fxHomeV2() {
   const h = document.createElement("div");
   h.innerHTML =
     `<div class="fx-s1"></div>` +
-    `<div class="fx-lbl">S'entraîner sur un sujet</div><div class="fx-sj">${til("rn()", "c3", SVG_ICONS.note, "Révision nationale", "10 journées")}</div>` +
+    `<div class="fx-lbl">S'entraîner sur un sujet</div><div class="fx-sj">${til("ent()", "c1 fx-t-ent", SVG_ICONS.cards, "Sujets d'entraînement", "Exercice sur mesure")}${til("fxPlan()", "c3 fx-t-plan", SVG_ICONS.cal, "Plan de révision", "Tes séances jour après jour")}</div>` +
     `<div class="fx-lbl">Mes progrès</div><div class="card fx-pr"><div class="fx-kpis">${kpi("fxStatsPage()", nf(nV), "questions vues")}${kpi("fxFlash()", nf(nE), "à revoir", nE ? "warn" : "")}${kpi("fxStatsPage()", nD, nD > 1 ? "jours d'affilée" : "jour d'affilée")}</div><button class="b g fx-rev" onclick="fxFlash()">${fxIc('<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>')}${nE ? "Revoir mes erreurs" : "Aucune erreur à revoir"}</button></div>` +
     `<button class="fx-shc" onclick="fxShareApp('accueil')"><span class="fx-shi">${fxIc('<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.6" y1="13.5" x2="15.4" y2="17.5"/><line x1="15.4" y1="6.5" x2="8.6" y2="10.5"/>')}</span><span><b>Révise avec tes amis</b><small>Partage le lien de MON D.E</small></span><span class="fx-sha">Partager</span></button>` +
     `<button class="fx-more" onclick="fxDrawer()">${fxIc('<line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/>')}Tous les outils : examen chronométré, cas cliniques, fiches…</button>`;
@@ -10229,7 +10229,7 @@ function sbOut() {
 }
 
 /* ===== Inscription + profil complet : nom, avatar ou photo, filière (version test) ===== */
-const FX_FIL = ["IDE", "SFM", "ASI/ASO", "TBM"];
+const FX_FIL = ["IDE", "SFM", "AS", "TBM"];
 const _fxPickerHTML = fxPickerHTML;
 fxPickerHTML = function () {
   return (
@@ -10277,7 +10277,7 @@ function fxLevelHTML(fil, niv) {
   const st = 'class="search-box" style="padding-left:14px;width:100%"';
   return (
     `<div class="sec">Filière</div><select id="fx-fil" ${st} onchange="fxFilChange()"><option value="">Choisir ta filière…</option>${FX_FIL.map((f) => `<option value="${f}"${f === fil ? " selected" : ""}>${f}</option>`).join("")}</select>` +
-    `<div class="sec">Niveau</div><select id="fx-niv" ${st}${fil ? "" : " disabled"}><option value="">Choisir ton niveau…</option>${FX_NIV.map((n) => `<option value="${n}"${n === niv ? " selected" : ""}>${n}</option>`).join("")}</select>`
+    `<div class="sec">Niveau</div><select id="fx-niv" ${st}${fil ? "" : " disabled"}><option value="">Choisir ton niveau…</option>${FX_NIV.filter((n) => !(fil === "AS" && n === "L3")).map((n) => `<option value="${n}"${n === niv ? " selected" : ""}>${n}</option>`).join("")}</select>`
   );
 }
 function fxFilChange() {
@@ -10285,6 +10285,8 @@ function fxFilChange() {
     n = document.getElementById("fx-niv");
   n.disabled = !f;
   if (!f) n.value = "";
+  [...n.options].forEach((o) => (o.hidden = f === "AS" && o.value === "L3"));
+  if (f === "AS" && n.value === "L3") n.value = "";
 }
 function fxLevelRead() {
   const f = document.getElementById("fx-fil"),
@@ -12008,11 +12010,27 @@ async function exoRefresh(force) {
   const rows = r.j.filter((x) => x && x.matiere && Array.isArray(x.q) && x.q.length >= 4);
   const ch = JSON.stringify(rows) !== JSON.stringify(EXO_REM);
   EXO_REM = rows;
+  try { exoIdx(); } catch (e) {}
   try { localStorage.setItem(EXO_CK, JSON.stringify({ t: Date.now(), f: f + "|" + n, rows })); } catch (e) {}
   return ch;
 }
+function exoIdx(ix) {
+  ix = ix || fxIdx();
+  if (ix._exo === EXO_REM) return ix;
+  ix._exo = EXO_REM;
+  EXO_REM.forEach((r) => {
+    const q = [r.q[0], r.q[1], r.q[2], r.q[3], r.q[4] === undefined ? null : r.q[4], !!r.q[5]],
+      u = fxId(q);
+    if (!ix.by[u]) {
+      const x = { u, k: "exo_db", j: 0, mat: r.matiere, q };
+      ix.all.push(x);
+      ix.by[u] = x;
+    }
+  });
+  return ix;
+}
 function exoPool(m) {
-  const ix = fxIdx(),
+  const ix = exoIdx(),
     seen = new Set(),
     out = [];
   const add = (q) => {
@@ -12068,6 +12086,12 @@ function exoTick() {
   c.textContent = "Temps restant : " + String(Math.floor(left / 60)).padStart(2, "0") + ":" + String(left % 60).padStart(2, "0");
   if (!left) { clearInterval(exoTimer); exoTimer = null; end(); }
 }
+const _fxIdxEXO = fxIdx;
+fxIdx = function () {
+  const ix = _fxIdxEXO.apply(this, arguments);
+  try { exoIdx(ix); } catch (e) {}
+  return ix;
+};
 FX_NOARG.push("exoSetup");
 fxWrap("exoSetup", "p");
 const _entEXO = ent;
@@ -12089,9 +12113,14 @@ const FX_TUTO = [
     p: "Commence une séance de questions préparée pour toi. L’anneau indique ta progression; le défi du jour te permet de comparer tes résultats avec tes amis.",
   },
   {
-    t: ".fx-sj",
-    h: "Sujets et révision",
-    p: "<b>D.E blanc 2026</b> te prépare aux sujets par antenne. <b>Révision nationale</b> ouvre les 10 journées.",
+    t: ".fx-t-ent",
+    h: "Sujets d'entraînement",
+    p: "Ouvre <b>Sujets d'entraînement</b> : choisis ta matière, le nombre de questions et la durée (jusqu'à 1 h 30) pour un exercice sur mesure.",
+  },
+  {
+    t: ".fx-t-plan",
+    h: "Plan de révision",
+    p: "Le <b>Plan de révision</b> organise tes séances jour après jour selon tes points faibles.",
   },
   {
     t: ".fx-course-home",
@@ -13490,11 +13519,11 @@ document.addEventListener("keydown", (e) => {
 const FIL_ACC = {
   IDE: { L3: null },
   SFM: { L3: ["Pédiatrie", "Santé publique", "Santé publique 2", "Gynécologie", "SR-PF"] },
-  "ASI/ASO": {},
+  AS: {},
   TBM: {},
 };
 const FIL_BIENTOT = {};
-const FIL_LISTE = { "ASI/ASO": ["Médecine", "Chirurgie", "Santé publique", "Pédiatrie", "Hygiène hospitalière"], TBM: ["Parasitologie", "Bactériologie-Virologie", "Biochimie", "Immunologie", "Hématologie"] };
+const FIL_LISTE = {};
 const FIL_SFLBL = ["Gynécologie", "SR-PF", "Santé publique 2"];
 const FIL_SFKEYS = new Set(["bk6s2", "gyabj", "gykg", "gyabg", "gyag", "gydl", "gyab6", "gymn", "srabj", "srkg", "srabg", "srag", "srdl", "srab6", "srmn", "srbk6"]);
 const FIL_GATED = ["fxSujets", "oy", "rn", "ent", "revisionHub", "mnHome", "fxPlan", "fxFlash", "fxCases", "fxFind", "fxDefi", "attHome", "exoSetup", "examSetup", "pediatrie", "qz", "fxStatsPage", "uxBadges", "uxMarks", "uxCards", "fxPdf"];
@@ -13509,7 +13538,7 @@ const FIL_AN = {};
 Object.keys(AN).forEach((y) => { FIL_AN[y] = {}; Object.keys(AN[y]).forEach((k) => (FIL_AN[y][k] = AN[y][k].slice())); });
 const FIL_MATORIG = {};
 Object.keys(MAT).forEach((k) => (FIL_MATORIG[k] = MAT[k].slice()));
-function fxFilNow() { try { return ((fxProf && fxProf.fil) || "IDE").replace("AXI/AXO", "ASI/ASO"); } catch (e) { return "IDE"; } }
+function fxFilNow() { try { return ((fxProf && fxProf.fil) || "IDE").replace(/^(AXI\/AXO|ASI\/ASO)$/, "AS"); } catch (e) { return "IDE"; } }
 function fxNivNow() { try { return (fxProf && fxProf.niv) || "L3"; } catch (e) { return "L3"; } }
 function fxFilMat() { const f = FIL_ACC[fxFilNow()] || {}; return f[fxNivNow()]; } /* undefined = rien ; null = tout ; tableau = liste */
 function fxFilApplyM() {
@@ -13603,8 +13632,8 @@ fxFilApplyM();
   const FILS = [
     ["IDE", "Infirmier diplômé d'État", "#0d9488"],
     ["SFM", "Sage-femme / Maïeuticien", "#db2777"],
-    ["ASI/ASO", "Médecine, chirurgie, santé publique, pédiatrie, hygiène", "#4f46e5"],
-    ["TBM", "Parasitologie, bactériologie, biochimie, immunologie, hématologie", "#d97706"],
+    ["AS", "Auxiliaire de santé", "#4f46e5"],
+    ["TBM", "Technicien de biologie médicale", "#d97706"],
   ];
   const eye = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>';
   const cam = '<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>';
@@ -13753,16 +13782,16 @@ fxFilApplyM();
       `<button class="onb-back" onclick="onbProfile()">← Retour</button><div class="onb-h" style="margin-top:4px">Filière</div><div class="onb-fil">` +
         FILS.map((f) => `<button type="button" class="${st.fil === f[0] ? "on" : ""}" onclick="onbFil('${f[0]}')"><i style="background:${f[2]}">${f[0].split("/")[0]}</i><b>${f[0]}</b><small>${f[1]}</small></button>`).join("") +
         `</div><div class="onb-h">Niveau</div><div class="onb-niv">` +
-        ["L1", "L2", "L3"].map((n, i) => `<button type="button" class="${st.niv === n ? "on" : ""}" ${st.fil ? "" : "disabled style=opacity:.45"} onclick="onbNiv('${n}')">${n}<small>${["1re", "2e", "3e"][i]} année</small></button>`).join("") +
+        ["L1", "L2", "L3"].filter((n) => !(st.fil === "AS" && n === "L3")).map((n, i) => `<button type="button" class="${st.niv === n ? "on" : ""}" ${st.fil ? "" : "disabled style=opacity:.45"} onclick="onbNiv('${n}')">${n}<small>${["1re", "2e", "3e"][i]} année</small></button>`).join("") +
         `</div><div id="onb-msg" class="onb-msg" role="alert"></div><button class="onb-btn" id="onb-go" onclick="onbEnd()">Commencer</button>`,
     );
   }
   window.onbProfile = profile;
-  window.onbFil = (f) => { st.fil = f; level(); };
+  window.onbFil = (f) => { st.fil = f; if (f === "AS" && st.niv === "L3") st.niv = ""; level(); };
   window.onbNiv = (n) => { st.niv = n; level(); };
   window.onbEnd = async () => {
     if (!st.fil) return msg("Choisis d'abord ta filière.");
-    if (!st.niv) return msg("Choisis ton niveau (L1, L2 ou L3).");
+    if (!st.niv) return msg(st.fil === "AS" ? "Choisis ton niveau (L1 ou L2)." : "Choisis ton niveau (L1, L2 ou L3).");
     const av = { g: st.av.g, m: st.av.m | 0, s: st.av.s };
     if (st.photo) av.photo = st.photo;
     fxProf = { name: st.name, fil: st.fil, niv: st.niv, av };
@@ -13788,7 +13817,7 @@ fxFilApplyM();
       st.name = fxProf.name || "";
       st.av = Object.assign({ g: "f", m: 0, s: 3 }, fxProf.av || {});
       st.photo = st.av.photo || "";
-      st.fil = fxProf.fil || "";
+      st.fil = String(fxProf.fil || "").replace(/^(AXI\/AXO|ASI\/ASO)$/, "AS");
     }
     if (!st.name) return profile();
     level();
