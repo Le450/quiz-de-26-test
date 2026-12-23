@@ -8734,20 +8734,21 @@ function exoSetup() {
   a.classList.remove("fx-h2");
   const L = exoMats();
   if (!L.includes(exoSub)) exoSub = L[0] || "";
-  const nMax = exoSub ? exoPool(exoSub).length : 0;
+  const nAll = exoSub ? exoCount(exoSub) : 0, nMax = Math.min(60, nAll);
+  exoN = Math.max(Math.min(5, nMax), Math.min(exoN, nMax));
   a.innerHTML =
-    `<div class="hero"><div class="tag">🎯 Sujets d'entraînement</div><h1>Exercice personnalisé</h1><div>Les questions sont tirées au hasard dans la base. Correction après chaque question.</div></div>` +
+    `<div class="hero"><div class="tag">🎯 Sujets d'entraînement</div><h1>Compose ton sujet</h1><div>Les questions sont tirées au hasard dans la matière choisie. Une étude de cas sort toujours en entier.</div></div>` +
     (L.length
-      ? `<div class="sec">Matière</div><div class="grid">${L.map((m) => `<button class="tile ${exoSub === m ? "on" : ""}" onclick="exoSub='${m}';exoSetup()"><span class="e">${em(m)}</span><b>${m}</b><small>${exoPool(m).length} questions disponibles</small></button>`).join("")}</div>` +
-        `<div class="sec" style="margin-top:14px">Nombre de questions</div><div class="grid">${[5, 10, 20, 30, 50].filter((n) => n < nMax).concat([nMax]).map((n) => `<button class="tile ${Math.min(exoN, nMax) === n ? "on" : ""}" onclick="exoN=${n};exoSetup()"><b>${n === nMax ? "Tout (" + n + ")" : n}</b></button>`).join("")}</div>` +
-        `<div class="sec" style="margin-top:14px">Durée : <span id="exo-lbl">${exoLbl(exoMin)}</span></div><input type="range" min="0" max="90" step="5" value="${exoMin}" style="width:100%" oninput="exoMin=+this.value;document.getElementById('exo-lbl').textContent=exoLbl(exoMin)"><div class="sub" style="display:flex;justify-content:space-between"><span>Aucun</span><span>1 h 30</span></div>` +
+      ? `<div class="sec">Matière</div><div class="grid">${L.map((m) => `<button class="tile ${exoSub === m ? "on" : ""}" onclick="exoSub='${m}';exoSetup()"><span class="e">${em(m)}</span><b>${m}</b><small>${exoCount(m)} questions disponibles</small></button>`).join("")}</div>` +
+        `<div class="sec" style="margin-top:14px">Nombre : <span id="exo-nb">${exoN} questions</span></div><input type="range" aria-label="Nombre de questions" min="${Math.min(5, nMax)}" max="${nMax}" step="${nMax % 5 ? 1 : 5}" value="${exoN}" style="width:100%" oninput="exoN=+this.value;document.getElementById('exo-nb').textContent=exoN+' questions'"><div class="sub" style="display:flex;justify-content:space-between"><span>${Math.min(5, nMax)}</span><span>${nMax}</span></div>` +
+        `<div class="sec" style="margin-top:14px">Durée : <span id="exo-lbl">${exoLbl(exoMin)}</span></div><input type="range" min="0" max="90" step="5" aria-label="Durée" value="${exoMin}" style="width:100%" oninput="exoMin=+this.value;document.getElementById('exo-lbl').textContent=exoLbl(exoMin)"><div class="sub" style="display:flex;justify-content:space-between"><span>Aucun</span><span>1 h 30</span></div>` +
         `<p><button class="b" onclick="exoStart()">Commencer</button></p>`
       : `<div class="sub">Contenu en préparation.</div>`) +
     `<p><button class="b g" onclick="menu()">← Retour</button></p>`;
   window.scrollTo(0, 0);
 }
 function exoStart() {
-  const p = fxShuf(exoPool(exoSub)).slice(0, Math.max(1, Math.min(exoN, exoPool(exoSub).length)));
+  const p = exoDraw(exoSub, Math.max(1, exoN));
   if (!p.length) return;
   if (exoTimer) { clearInterval(exoTimer); exoTimer = null; }
   fxPlay(p, "Exercice · " + exoSub, exoStart, true);
@@ -10685,7 +10686,7 @@ fxFilApplyM();
   const exoAdd = (n) => uxLS.set("monde_exo_day_v1", { d: today(), n: exoUsed() + n });
 
   /* écran de paiement */
-  const LIST = ["Tous les anciens D.E", "Révision nationale et mélange national", "Tous les cas cliniques", "Toutes les fiches de cours", "Examen chronométré", "Exercice sur mesure illimité", "Télécharger en PDF", "Fiches formules"];
+  const LIST = ["Tous les anciens D.E", "Révision nationale et mélange national", "Tous les cas cliniques", "Toutes les fiches de cours", "Examen chronométré", "Sujets d'entraînement illimités", "Télécharger en PDF", "Fiches formules"];
   function waLink(op) {
     if (!/^\d{8,15}$/.test(PAY.wa)) return "";
     const s = sbSess(), p = (typeof fxProf !== "undefined" && fxProf) || {};
@@ -10811,7 +10812,7 @@ fxFilApplyM();
     if (pgOk()) return _es.apply(this, arguments);
     const left = Math.max(0, FREE_Q - exoUsed());
     if (left <= 0) return window.pgPaywall("", `Tu as fait tes ${FREE_Q} questions gratuites d'aujourd'hui. Reviens demain ou débloque l'accès complet.`);
-    const n = Math.max(1, Math.min(exoN, exoPool(exoSub).length, left));
+    const n = Math.max(1, Math.min(exoN, exoCount(exoSub), left));
     exoN = n;
     exoAdd(n);
     return _es.apply(this, arguments);
@@ -10821,8 +10822,8 @@ fxFilApplyM();
     const r = _se.apply(this, arguments);
     if (!pgReal()) {
       const h = a.querySelector(".hero"), left = Math.max(0, FREE_Q - exoUsed());
-      if (h && OPEN) h.insertAdjacentHTML("afterend", `<div class="card" style="margin-bottom:12px">🕓 Version test : exercice illimité pour le moment. Plus tard, ${FREE_Q} questions gratuites par jour.</div>`);
-      else if (h) h.insertAdjacentHTML("afterend", `<div class="card" style="margin-bottom:12px">🔓 Gratuit : ${left} / ${FREE_Q} questions aujourd'hui.<br><button class="b" style="margin-top:8px" onclick="pgPaywall('L\\'exercice illimité')">Illimité · ${PAY.price}</button></div>`);
+      if (h && OPEN) h.insertAdjacentHTML("afterend", `<div class="card" style="margin-bottom:12px">🕓 Version test : sujets illimités pour le moment. Plus tard, ${FREE_Q} questions gratuites par jour.</div>`);
+      else if (h) h.insertAdjacentHTML("afterend", `<div class="card" style="margin-bottom:12px">🔓 Gratuit : ${left} / ${FREE_Q} questions aujourd'hui.<br><button class="b" style="margin-top:8px" onclick="pgPaywall('Les sujets d\\'entraînement illimités')">Illimité · ${PAY.price}</button></div>`);
     }
     return r;
   };
@@ -11459,33 +11460,26 @@ addEventListener("error",function(e){if(!e||!e.message||/^Script error|ResizeObs
 addEventListener("unhandledrejection",function(e){var r=e&&e.reason,m=String((r&&r.message)||r||"");if(/Failed to fetch|NetworkError|Load failed|AbortError/i.test(m))return;w()});})();
 </script>
 <style id="nv-css">
-/* ===== Ergonomie 23/12 : barre en verre, déconnexion, bouton principal fixe ===== */
-:root{--nv-bg:linear-gradient(180deg,rgba(255,255,255,.86),rgba(255,255,255,.64));--nv-solid:#fff;--nv-bd:rgba(255,255,255,.95);--nv-tx:#22314a;--nv-on:#0b5f58;--nv-pill:rgba(15,118,110,.14);--nv-sh:0 12px 30px rgba(20,40,80,.22),inset 0 1.5px 0 #fff,inset 0 -1px 0 rgba(20,40,80,.08);--nv-red:#c62828}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--nv-bg:linear-gradient(180deg,rgba(62,78,108,.74),rgba(20,30,52,.80));--nv-solid:#18233a;--nv-bd:rgba(255,255,255,.24);--nv-tx:#e6edf7;--nv-on:#5ef0dc;--nv-pill:rgba(255,255,255,.14);--nv-sh:0 14px 34px rgba(0,0,0,.42),inset 0 1.5px 0 rgba(255,255,255,.34),inset 0 -1px 0 rgba(255,255,255,.08);--nv-red:#ff8a80}}
-:root[data-theme="dark"]{--nv-bg:linear-gradient(180deg,rgba(62,78,108,.74),rgba(20,30,52,.80));--nv-solid:#18233a;--nv-bd:rgba(255,255,255,.24);--nv-tx:#e6edf7;--nv-on:#5ef0dc;--nv-pill:rgba(255,255,255,.14);--nv-sh:0 14px 34px rgba(0,0,0,.42),inset 0 1.5px 0 rgba(255,255,255,.34),inset 0 -1px 0 rgba(255,255,255,.08);--nv-red:#ff8a80}
-#nv{position:fixed;left:0;right:0;bottom:calc(14px + env(safe-area-inset-bottom,0px));z-index:900;width:min(520px,calc(100% - 24px));margin:0 auto;height:70px;display:none;padding:0 6px;box-sizing:border-box;border-radius:35px;background:var(--nv-bg);border:1px solid var(--nv-bd);box-shadow:var(--nv-sh);-webkit-backdrop-filter:blur(20px) saturate(180%);backdrop-filter:blur(20px) saturate(180%)}
+/* ===== Ergonomie 23/12 : barre du bas, déconnexion, bouton principal fixe ===== */
+:root{--nv-pill:rgba(15,118,110,.12);--nv-red:#c62828}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--nv-pill:rgba(45,212,191,.14);--nv-red:#ff8a80}}
+:root[data-theme="dark"]{--nv-pill:rgba(45,212,191,.14);--nv-red:#ff8a80}
+#nv{position:fixed;left:0;right:0;bottom:0;z-index:900;height:calc(72px + env(safe-area-inset-bottom,0px));display:none;justify-content:center;padding:0 4px env(safe-area-inset-bottom,0px);box-sizing:border-box;background:var(--card);border-top:1px solid var(--bd)}
 body.nv-bar #nv{display:flex}
-#nv button{flex:1 1 0;min-width:0;height:100%;padding:0;margin:0;border:0;background:none;color:var(--nv-tx);font:inherit;font-size:12px;line-height:1.2;font-weight:650;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;position:relative;cursor:pointer;-webkit-tap-highlight-color:transparent}
-#nv button>*{position:relative}
-#nv button.on{color:var(--nv-on)}
-#nv button.on::before{content:"";position:absolute;inset:7px 1px;border-radius:27px;background:var(--nv-pill)}
-#nv button:focus-visible{outline:2px solid var(--nv-on);outline-offset:-6px;border-radius:28px}
-#nv .nv-c{justify-content:flex-end;padding-bottom:8px}
-#nv .nv-c i{width:60px;height:60px;box-sizing:border-box;border-radius:50%;margin-top:-34px;display:flex;align-items:center;justify-content:center;color:#fff;border:1px solid rgba(255,255,255,.55);background:radial-gradient(circle at 32% 22%,rgba(255,255,255,.5),rgba(255,255,255,0) 42%),linear-gradient(140deg,#0f9488,#1d4ed8);box-shadow:0 10px 24px rgba(20,120,200,.4),inset 0 1.5px 0 rgba(255,255,255,.55),inset 0 -6px 12px rgba(0,0,40,.25);transition:transform .12s}
+#nv button{flex:1 1 0;min-width:0;max-width:120px;height:100%;padding:0;margin:0;border:0;background:none;color:var(--mut);font:inherit;font-size:12px;line-height:1.2;font-weight:650;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+#nv button.on{color:var(--ac)}
+#nv button:focus-visible{outline:2px solid var(--ac);outline-offset:-4px;border-radius:14px}
+#nv .nv-c{justify-content:flex-end;padding-bottom:10px;color:var(--fg)}
+#nv .nv-c i{width:56px;height:56px;box-sizing:border-box;border-radius:50%;margin-top:-28px;display:flex;align-items:center;justify-content:center;color:#fff;background:#0f766e;border:4px solid var(--bg);transition:transform .12s}
 #nv .nv-c:active i{transform:scale(.94)}
-@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){#nv,.nv-sheet>div,body.nv-quiz .fx-act,#a .nv-cta{background:var(--nv-solid)!important}}
-html.nv-eco #nv,html.nv-eco .nv-sheet>div,html.nv-eco body.nv-quiz .fx-act,html.nv-eco #a .nv-cta{background:var(--nv-solid)!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
-html.nv-eco #hdr{background:var(--bg)!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
-html.nv-eco #nv{box-shadow:0 6px 16px rgba(0,0,0,.28);border-color:var(--bd)}
-html.nv-eco #nv .nv-c i{background:#0f766e;box-shadow:none}
-body.nv-bar main#a{padding-bottom:124px}
+body.nv-bar main#a{padding-bottom:112px}
 /* bouton principal fixe */
-body.nv-quiz .fx-act,#a .nv-cta{position:fixed;left:0;right:0;bottom:0;z-index:890;margin:0 auto!important;box-sizing:border-box;width:100%;max-width:640px;padding:12px 18px calc(14px + env(safe-area-inset-bottom,0px));background:var(--nv-bg),var(--card);border-top:1px solid var(--nv-bd);border-radius:24px 24px 0 0;-webkit-backdrop-filter:blur(18px) saturate(170%);backdrop-filter:blur(18px) saturate(170%)}
+body.nv-quiz .fx-act,#a .nv-cta{position:fixed;left:0;right:0;bottom:0;z-index:890;margin:0 auto!important;box-sizing:border-box;width:100%;max-width:640px;padding:12px 18px calc(14px + env(safe-area-inset-bottom,0px));background:var(--card);border-top:1px solid var(--bd)}
 body.nv-quiz main#a,body.nv-setup main#a{padding-bottom:122px}
 #a .nv-cta .b{width:100%;min-height:52px;margin:0}
 /* l'offre d'installation ne recouvre jamais un quiz */
 body:not(.nv-home):not(.nv-inst) #install-offer{display:none!important}
-body.nv-bar #install-offer{bottom:calc(122px + env(safe-area-inset-bottom,0px))}
+body.nv-bar #install-offer{bottom:calc(112px + env(safe-area-inset-bottom,0px))}
 /* accueil plus court : ces raccourcis sont dans la barre */
 body.nv-bar #a .fx-course-home,body.nv-bar #a .fx-more{display:none!important}
 #a.fx-h2.nv-ord{display:flex;flex-direction:column}
@@ -11502,7 +11496,7 @@ body.nv-bar #a .fx-course-home,body.nv-bar #a .fx-more{display:none!important}
 .nv-ac .nv-top>div:last-child{min-width:0}
 .nv-ac .nv-top b{font-size:19px;display:block}
 .nv-ac small{display:block;color:var(--mut);overflow-wrap:anywhere}
-.nv-tag{display:inline-block;margin-top:7px;padding:3px 11px;border-radius:12px;background:var(--nv-pill);color:var(--nv-on);font-size:13px;font-weight:700}
+.nv-tag{display:inline-block;margin-top:7px;padding:3px 11px;border-radius:12px;background:var(--nv-pill);color:var(--ac);font-size:13px;font-weight:700}
 .nv-bt{display:flex;gap:10px;margin-top:16px;flex-wrap:wrap}
 .nv-bt button{flex:1 1 auto;min-height:48px;padding:0 12px;border-radius:14px;border:1px solid var(--bd);background:none;color:inherit;font:inherit;font-size:15px;font-weight:700;display:flex;gap:8px;align-items:center;justify-content:center;white-space:nowrap;cursor:pointer}
 .nv-bt .nv-o{border-color:var(--nv-red);color:var(--nv-red)}
@@ -11512,10 +11506,10 @@ body.nv-bar #a .fx-course-home,body.nv-bar #a .fx-more{display:none!important}
 .nv-who{text-align:center;margin:10px 0 18px;overflow-wrap:anywhere}
 #fx-dr .nv-d,#fx-dr .nv-d svg{color:var(--nv-red)}
 .nv-sheet{position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center}
-.nv-sheet>div{width:100%;max-width:520px;box-sizing:border-box;padding:26px 22px calc(24px + env(safe-area-inset-bottom,0px));border-radius:28px 28px 0 0;color:var(--fg);background:var(--nv-bg),var(--card);border:1px solid var(--nv-bd);border-bottom:0}
+.nv-sheet>div{width:100%;max-width:520px;box-sizing:border-box;padding:26px 22px calc(24px + env(safe-area-inset-bottom,0px));border-radius:28px 28px 0 0;color:var(--fg);background:var(--card);border:1px solid var(--bd);border-bottom:0}
 .nv-sheet h2{margin:0 0 8px;font-size:22px}.nv-sheet p{margin:0 0 18px;line-height:1.5}
 .nv-x{width:100%;min-height:52px;margin-top:10px;border-radius:26px;border:1px solid var(--bd);background:none;color:inherit;font:inherit;font-size:17px;font-weight:700;cursor:pointer}
-@media (min-width:600px){.nv-sheet{align-items:center}.nv-sheet>div{border-radius:28px;border-bottom:1px solid var(--nv-bd)}}
+@media (min-width:600px){.nv-sheet{align-items:center}.nv-sheet>div{border-radius:28px;border-bottom:1px solid var(--bd)}}
 #a .fx-today{container-type:inline-size}
 @container (max-width:335px){.fx-hero{flex-wrap:wrap}.fx-hero .fx-ht{flex:1 1 0;min-width:0}.fx-hero .fx-go{flex:1 1 100%;margin:0}}
 @media (max-width:339px){#nv button{font-size:10.5px}}
@@ -11523,7 +11517,7 @@ body.nv-bar #a .fx-course-home,body.nv-bar #a .fx-more{display:none!important}
 #pg-test{bottom:104px!important}#gm-test{bottom:142px!important}
 body.nv-quiz #pg-test,body.nv-setup #pg-test,body.nv-quiz #gm-test,body.nv-setup #gm-test{display:none!important}
 </style>
-<script type="text/x-monde">/* ===== Ergonomie 23/12 : barre du bas, onglets, déconnexion, effets visuels ===== */
+<script type="text/x-monde">/* ===== Ergonomie 23/12 : barre du bas, onglets, déconnexion, sujets d'entraînement ===== */
 (function () {
   const I = {
     home: '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h5v-6h4v6h5V10"/>',
@@ -11536,21 +11530,14 @@ body.nv-quiz #pg-test,body.nv-setup #pg-test,body.nv-quiz #gm-test,body.nv-setup
     cas: '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
     clock: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/>',
     pdf: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M12 12v6m-3-3 3 3 3-3"/>',
-    warn: '<path d="M12 3 2 21h20z"/><path d="M12 10v5M12 18h.01"/>',
     out: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>',
   };
   const B = document.body, ic = (p) => fxIc(p), off = () => { try { return !fxL1() && fxFilOff(); } catch (e) { return false; } };
   const sess = () => { try { return sbSess(); } catch (e) { return null; } };
   const mail = () => { const s = sess(); return (s && s.email) || ""; };
 
-  /* ---------- effets visuels ---------- */
-  const GK = "monde_verre_v1", glass = () => { const v = uxLS.get(GK, null); return v === null ? !(navigator.deviceMemory && navigator.deviceMemory <= 2) : v !== 0; };
-  const applyGlass = () => document.documentElement.classList.toggle("nv-eco", !glass());
-  window.nvGlass = (v) => { uxLS.set(GK, +v); applyGlass(); fxSettings(); };
-  applyGlass();
-
   /* ---------- pages des onglets ---------- */
-  const PAID = ["oy", "rn", "mnHome", "examSetup", "fxPdf", "uxCards", "attHome"];
+  const PAID = ["oy", "rn", "mnHome", "examSetup", "fxPdf", "uxCards"];
   const page = (t, sub, list) => {
     a.classList.remove("fx-h2");
     const L = list.filter((x) => typeof window[x[0]] === "function" && window.fxOkFn(x[0]));
@@ -11564,7 +11551,6 @@ body.nv-quiz #pg-test,body.nv-setup #pg-test,body.nv-quiz #gm-test,body.nv-setup
     const n = Object.keys(fxErr).filter((u) => fxIdx().by[u]).length;
     page("Réviser", "Choisis comment t'entraîner.", [
       ["fxFlash", "Mes erreurs", n ? `${n} question${n > 1 ? "s" : ""} à revoir, par séries de 5` : "Aucune erreur à revoir pour le moment", ic(I.err)],
-      ["ent", "Exercice sur mesure", "Choisis la matière, le nombre et la durée", ic(I.set)],
       ["qz", "Quiz personnalisé", "Questions tirées au hasard dans une matière", SVG_ICONS.dice],
       ["fxCases", "Cas cliniques", "Par matière", ic(I.cas)],
       ["revisionHub", "Fiches de cours", "Lire avant de s'entraîner", SVG_ICONS.book],
@@ -11575,7 +11561,7 @@ body.nv-quiz #pg-test,body.nv-setup #pg-test,body.nv-quiz #gm-test,body.nv-setup
   };
   window.nvExa = () => page("Examens", "Les sujets et les épreuves en conditions réelles.", [
     ["oy", "Anciens D.E", "Par année et par antenne", SVG_ICONS.book],
-    ["attHome", "Attention", "Les sujets à faire absolument avant le D.E", ic(I.warn)],
+    ["ent", "Sujets d'entraînement", window.pgInfo && !pgInfo().ok && pgInfo().ic === "🔒" ? "20 questions gratuites par jour" : "Compose ton sujet : matière, 5 à 60 questions, chrono", ic(I.set)],
     ["rn", "Révision nationale", "Journée par journée", SVG_ICONS.note],
     ["mnHome", "Mélange national", "Avec classement", SVG_ICONS.dice],
     ["examSetup", "Examen chronométré", "Corrigé à la fin", ic(I.clock)],
@@ -11587,6 +11573,44 @@ body.nv-quiz #pg-test,body.nv-setup #pg-test,body.nv-quiz #gm-test,body.nv-setup
     ["uxMarks", "Questions marquées", "Celles que tu as gardées avec l'étoile", SVG_ICONS.star],
   ]);
   ["nvRev", "nvExa", "nvPro"].forEach((n) => { FX_PAGES.push(n); FX_NOARG.push(n); fxWrap(n, "p"); });
+
+  /* ---------- sujets d'entraînement : tirage sur le téléphone, un cas clinique sort toujours en entier ---------- */
+  const units = (m) => {
+    const L = [], seen = new Set(), ctx = new Set();
+    const push = (q) => [q[0], q[1], q[2], q[3], q[4] === undefined ? null : q[4], !!q[5]];
+    const add = (Q) => {
+      const here = new Map();
+      Q.forEach((q) => {
+        const c = q[4] || null, id = fxId(q), g = c && here.get(c);
+        if (g) { if (!g.ids.includes(id)) { g.ids.push(id); g.q.push(push(q)); } return; }
+        if (c ? ctx.has(c) : seen.has(id)) return;
+        const u = { ids: [id], q: [push(q)] };
+        if (c) { ctx.add(c); here.set(c, u); } else seen.add(id);
+        L.push(u);
+      });
+    };
+    const K = fxL1() ? (COMPOS[m] || []).map((x) => x[1]) : Object.keys(EXO_MAT).filter((k) => EXO_MAT[k] === m && fxFilKeyOK(k));
+    K.forEach((k) => D[k] && add(D[k].Q));
+    add(EXO_REM.filter((x) => x.matiere === m).map((x) => x.q));
+    /* une question déjà présente dans un cas n'est pas proposée seule */
+    const inCase = new Set(L.filter((u) => u.q[0][4]).flatMap((u) => u.ids));
+    return L.filter((u) => u.q[0][4] || !inCase.has(u.ids[0]));
+  };
+  window.exoCount = (m) => units(m).reduce((n, u) => n + u.q.length, 0);
+  window.exoDraw = (m, n) => {
+    const out = [], used = new Set();
+    let c = 0;
+    for (const u of fxShuf(units(m))) {
+      if (c >= n) break;
+      if (c + u.q.length > n || u.ids.some((x) => used.has(x))) continue;
+      u.ids.forEach((x) => used.add(x));
+      out.push(...u.q);
+      c += u.q.length;
+    }
+    return out;
+  };
+  /* copie des nouvelles questions sur le téléphone dès l'ouverture, pour le hors ligne */
+  setTimeout(() => { try { if (sess() && navigator.onLine !== false) exoRefresh(); } catch (e) {} }, 5000);
 
   /* ---------- barre ---------- */
   const nv = document.createElement("nav");
@@ -11607,7 +11631,7 @@ body.nv-quiz #pg-test,body.nv-setup #pg-test,body.nv-quiz #gm-test,body.nv-setup
     const t = (id, f, p, n) => `<button type="button" data-t="${id}" onclick="${f}()"><i style="display:flex">${ic(p)}</i><span>${n}</span></button>`;
     nv.innerHTML = t("h", "menu", I.home, "Accueil") + t("r", "nvRev", I.book, "Réviser") +
       `<button type="button" class="nv-c" onclick="fxSession()" aria-label="Commencer la séance du jour"><i>${ic(I.play)}</i><span>Séance</span></button>` +
-      (l1 ? t("e", "ent", I.set, "Exercice") : t("e", "nvExa", I.exam, "Examens")) + t("p", "nvPro", I.up, "Progrès");
+      (l1 ? t("e", "ent", I.set, "Sujets") : t("e", "nvExa", I.exam, "Examens")) + t("p", "nvPro", I.up, "Progrès");
   }
   const cls = (n, v) => { if (B.classList.contains(n) !== v) B.classList.toggle(n, v); };
   let typing = false;
@@ -11724,8 +11748,6 @@ body.nv-quiz #pg-test,body.nv-setup #pg-test,body.nv-quiz #gm-test,body.nv-setup
       if (!h || a.querySelector(".nv-ac")) return r;
       const s = sess(), m = mail();
       h.outerHTML = `<div class="card nv-ac"><div class="nv-top">${fxProf ? fxAvatar(fxProf.av, 72) : ""}<div><b>${fxProf ? fxEsc(fxProf.name) : ""}</b>${m ? `<small>${fxEsc(m)}</small>` : ""}<span class="nv-tag">${fxEsc(fxFilNow())} · ${fxEsc(fxNivNow())}</span></div></div><div class="nv-bt"><button type="button" onclick="fxProfileEdit()">Modifier</button>${s ? `<button type="button" class="nv-o" onclick="nvLogout()">${ic(I.out)} Se déconnecter</button>` : ""}</div></div>`;
-      const sec = [...a.querySelectorAll(".sec")].find((x) => /^Révision/.test(x.textContent));
-      if (sec) sec.insertAdjacentHTML("beforebegin", `<div class="card"><b>Effets visuels</b>${fxSegHTML([["1", "Activés"], ["0", "Réduits"]], glass() ? "1" : "0", "nvGlass")}<div class="sub" style="margin:10px 0 0">Choisis « Réduits » si ton téléphone ralentit.</div></div>`);
       const bk = a.querySelector('button.b.g[onclick="menu()"]');
       if (s && bk) bk.parentElement.insertAdjacentHTML("beforebegin", `<button type="button" class="nv-out" style="margin-top:24px" onclick="nvLogout()">${ic(I.out)} Se déconnecter</button>${m ? `<div class="sub nv-who">Connecté : ${fxEsc(m)}</div>` : ""}`);
       if (!was) window.scrollTo(0, 0);
