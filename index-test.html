@@ -109,6 +109,42 @@ h1 {
   padding: 14px;
   margin-bottom: 12px;
 }
+/* ---------- tableaux des énoncés ---------- */
+.xt-p { margin: 0 0 10px; }
+.xt-t { margin: 14px 0 6px; font-weight: 700; font-size: 14px; color: var(--fg); }
+.xt-u { margin: 0 0 10px; padding-left: 18px; }
+.xt-u li { margin: 4px 0; }
+.xt-w { margin: 0 0 12px; overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid color-mix(in srgb, var(--mut) 45%, transparent); border-radius: 8px; }
+.xt { width: 100%; border-collapse: collapse; font-size: 13.5px; line-height: 1.35; color: var(--fg); background: var(--card); font-weight: 400; }
+.xt th, .xt td { padding: 8px 10px; text-align: left; vertical-align: top; border-right: 1px solid color-mix(in srgb, var(--mut) 35%, transparent); border-bottom: 1px solid color-mix(in srgb, var(--mut) 35%, transparent); overflow-wrap: break-word; }
+.xt th:last-child, .xt td:last-child { border-right: 0; }
+.xt tbody tr:last-child td { border-bottom: 0; }
+.xt th { background: color-mix(in srgb, var(--ac) 20%, var(--card)); font-weight: 700; }
+.xt tbody tr:nth-child(even) td { background: color-mix(in srgb, var(--mut) 9%, var(--card)); }
+.xt td.n { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.xt.xt-s { font-size: 12.5px; }
+.xt.xt-s th, .xt.xt-s td { padding: 7px 6px; }
+.xt.xt-s th { overflow-wrap: normal; }
+.xt b { color: var(--ac); }
+.card b .xt-w, .rv-summary .xt-w { margin-top: 12px; }
+.xt-q { display: block; }
+.xt-o { list-style: none; margin: 10px 0; padding: 0; font-weight: 400; }
+.xt-o li { display: flex; gap: 10px; padding: 7px 0; border-bottom: 1px solid color-mix(in srgb, var(--mut) 25%, transparent); }
+.xt-o li b { color: var(--ac); min-width: 14px; }
+.ctx > :last-child { margin-bottom: 0; }
+.xt-d { margin: 0 0 16px; }
+.xt-d > summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; box-sizing: border-box; min-height: 50px; padding: 8px 16px !important; line-height: 1.35; list-style: none; cursor: pointer; border-radius: 12px; font-weight: 700; font-size: 15px; color: var(--fg); background: color-mix(in srgb, var(--ac) 18%, var(--card)); border: 1.5px solid var(--ac); }
+.xt-d > summary::-webkit-details-marker { display: none; }
+.xt-d > summary i { flex: none; width: 10px; height: 10px; margin: -4px 4px 0 0; border: solid var(--ac); border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); transition: transform .15s; }
+.xt-d[open] > summary i { transform: rotate(225deg); margin-top: 6px; }
+.xt-d[open] > summary { margin-bottom: 12px; }
+.xt-d .xt-o2, .xt-d[open] > summary .xt-c { display: none; }
+.xt-d[open] > summary .xt-o2 { display: inline; }
+.xt-d > .ctx { margin-bottom: 0; }
+.ctx .xt-d > summary { font-size: 14px; border-width: 1px; }
+.ctx .xt-d > .ctx { border-left: 0; padding: 0; }
+.ctx .xt-d .xt-t { margin-top: 0; }
+@media (prefers-reduced-motion: reduce) { .xt-d > summary i { transition: none; } }
 .ctx {
   font-size: 14px;
   color: var(--mut);
@@ -3167,7 +3203,7 @@ function show() {
   a.innerHTML =
     H(ttl) +
     `<div class="sub">Question ${i + 1} / ${Qs.length}${tf ? " · Vrai/Faux (+1 / −1 / 0)" : " · QCM (+1 / 0)"}</div><div class="bar"><i style="width:${(i / Qs.length) * 100}%"></i></div>
- ${q[4] ? `<div class="ctx">${q[4]}</div>` : ""}<div class="card"><b>${q[0]}</b>${q[1].map((o, k) => `<button class="o" data-k="${L[k]}">${tf ? "" : L[k] + ". "}${o}</button>`).join("")}</div>
+ ${q[4] ? `${ctxQ(q)}` : ""}<div class="card"><b>${qH(q[0])}</b>${q[1].map((o, k) => `<button class="o" data-k="${L[k]}">${tf ? "" : L[k] + ". "}${oH(o)}</button>`).join("")}</div>
  <div id="f"><button class="b" id="v" disabled>Valider</button><button class="b g" id="p">Passer</button></div><p><button class="b g" onclick="menu()">Quitter</button></p>`;
   sel = new Set();
   done = false;
@@ -3602,6 +3638,133 @@ const RN26 = {
     ["Chirurgie", "r6c10"],
   ],
 };
+/* ---------- énoncés : paragraphes et vrais tableaux ----------
+   Dans un contexte : « |a|b| » = ligne de tableau (la première est l'en-tête), « ## » = titre, « - » = puce */
+const xtRow = (l) => l.trim().replace(/^\||\|$/g, "").split("|").map((x) => x.trim());
+function xtHtml(rows) {
+  const h = rows[0], n = h.length, num = (x) => /^[+\-]?[\d\s\u202f.,]+( ?(%|km|ml|mm|kg|cc|m|F|FCFA|F CFA|jours|ans|doses|personnes|habitants|enfants|g\/dl))?$/.test(x);
+  return `<div class="xt-w"><table class="xt${n > 4 ? " xt-s" : ""}"><thead><tr>${h.map((c) => `<th>${c}</th>`).join("")}</tr></thead><tbody>${rows.slice(1).map((r) => `<tr>${r.map((c, j) => `<td${j && num(c) ? ' class="n"' : ""}>${c}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+}
+function ctxH(c) {
+  c = String(c || "");
+  if (!/\n/.test(c) && !/^\|/.test(c)) return c;
+  const L = c.split("\n"), o = [];
+  for (let k = 0; k < L.length; k++) {
+    const l = L[k].trim();
+    if (!l) continue;
+    if (l[0] === "|") {
+      const rows = [];
+      while (k < L.length && L[k].trim()[0] === "|") rows.push(xtRow(L[k++]));
+      k--;
+      o.push(xtHtml(rows));
+    } else if (/^## Table de Lund/.test(l) && (L[k + 1] || "").trim()[0] === "|") {
+      const rows = [], t = l.slice(3);
+      k++;
+      while (k < L.length && L[k].trim()[0] === "|") rows.push(xtRow(L[k++]));
+      k--;
+      o.push(xtBar(`<div class="xt-t">${t}</div>` + xtHtml(rows), "le tableau de Lund et Browder", false, "xt-dl"));
+    } else if (/^## /.test(l)) o.push(`<div class="xt-t">${l.slice(3)}</div>`);
+    else if (/^[-·Ø•]\s*\S/.test(l)) {
+      const li = [];
+      while (k < L.length && /^[-·Ø•]\s*\S/.test(L[k].trim())) li.push(L[k++].trim().replace(/^[-·Ø•]\s*/, ""));
+      k--;
+      o.push(`<ul class="xt-u">${li.map((x) => `<li>${x}</li>`).join("")}</ul>`);
+    } else o.push(`<p class="xt-p">${l.replace(/\s*·$/, "")}</p>`);
+  }
+  return o.join("");
+}
+/* barre qui ouvre et ferme : énoncé du cas ou tableau de Lund et Browder */
+const xtBar = (body, what, open, cls) =>
+  `<details class="xt-d ${cls}"${open ? " open" : ""}><summary><span class="xt-c">Voir ${what}</span><span class="xt-o2">Masquer ${what}</span><i></i></summary><div class="ctx">${body}</div></details>`;
+const ctxLong = (c) => /\\n\\|/.test(c) || c.length > 220;
+const ctxCas = (c, open) => (c = String(c || ""), ctxLong(c) ? xtBar(ctxH(c), "l'énoncé du cas", open, "xt-dc") : `<div class="ctx">${ctxH(c)}</div>`);
+/* quiz : énoncé ouvert à la première question du cas, replié aux suivantes */
+let ctxFirst = { c: null, i: -1, Q: null };
+function ctxQ(q) {
+  if (ctxFirst.c !== q[4] || ctxFirst.Q !== Qs) ctxFirst = { c: q[4], i, Q: Qs };
+  return ctxCas(q[4], ctxFirst.i === i);
+}
+/* listes (corrigé, recherche) : énoncé ouvert une fois, replié pour les questions suivantes du même cas */
+let ctxPrev = null;
+function ctxB(c) {
+  const o = ctxCas(c, ctxPrev !== c);
+  ctxPrev = c;
+  Promise.resolve().then(() => (ctxPrev = null));
+  return o;
+}
+/* version texte : partage, signalement */
+function ctxT(c) {
+  let hd = false;
+  return String(c || "").split("\n").map((l) => {
+    const t = l.trim();
+    if (t[0] !== "|") { hd = false; return t.replace(/^## (.*)$/, "$1 :"); }
+    const r = xtRow(t).filter(Boolean);
+    if (!hd) { hd = true; return r.length > 2 ? r.join(" / ") : null; }
+    return "- " + (r.length === 2 ? r.join(" : ") : r.join(" / "));
+  }).filter((x) => x !== null).join("\n");
+}
+/* question à associer : deux colonnes ; question à classer : liste numérotée */
+function qSeq(t, from, letters) {
+  const M = letters === "a" ? "abcdefg" : letters === "A" ? "ABCDEFG" : "123456789", it = [];
+  let p = from, last = -1;
+  for (const m of M) {
+    const re = new RegExp((it.length ? "(?:[;,.]\\s*|\\s)" : "(?:^|[:.?]\\s*|\\s)") + "\\(?" + m + "(?:\\)\\s*(?=[^\\s;)])|(?:\\s*[).]|\\s*-|\\s)\\s*(?=[^\\s;)\\d,]))", "g");
+    re.lastIndex = p;
+    const x = re.exec(t);
+    if (!x) break;
+    if (it.length) it[it.length - 1].e = x.index;
+    it.push({ m, a: x.index + (/^[.?]/.test(x[0]) && !it.length ? 1 : 0), b: x.index + x[0].length });
+    p = x.index + x[0].length;
+    last = p;
+  }
+  return it.length > 1 ? it : null;
+}
+/* « A (1, c) » : la lettre est déjà affichée par le quiz */
+const oH = (o) => String(o).replace(/^[A-H] (?=\(\d, ?[a-h]\)$)/, "");
+const qCache = new Map();
+function qH(t) {
+  t = String(t == null ? "" : t);
+  if (t.length < 40) return t;
+  if (qCache.has(t)) return qCache.get(t);
+  let out = t;
+  try { out = qHx(t) || t; } catch (e) {}
+  if (qCache.size > 400) qCache.clear();
+  qCache.set(t, out);
+  return out;
+}
+function qHx(t) {
+  const clean = (x) => x.replace(/\s+/g, " ").replace(/^[\s–-]+|[\s;,.–]+$/g, "").trim(), cap = (x) => x.charAt(0).toUpperCase() + x.slice(1);
+  const pair = /\b(reliez|relier|associez|associé|associant|cocher la bonne combinaison)/i.test(t);
+  const order = /\b(ordre|classez|classer|étapes)\b/i.test(t);
+  if (!pair && !order) return null;
+  const n = qSeq(t, 0, "1"), l = pair ? qSeq(t, 0, "a") || qSeq(t, 0, "A") : null;
+  if (pair && n && l && n.length > 1 && l.length > 1) {
+    const F = n[0].a < l[0].a ? n : l, S = F === n ? l : n;
+    if (F[F.length - 1].b > S[0].a) return null;
+    const mid = t.slice(F[F.length - 1].b, S[0].a), hm = /[.;]\s+([^.;:]{3,60}?)\s*$/.exec(mid);
+    F[F.length - 1].e = hm ? F[F.length - 1].b + hm.index : S[0].a;
+    const h2 = hm ? hm[1] : "";
+    let lead = t.slice(0, F[0].a).replace(/\s*:\s*$/, ""), h1 = "";
+    const lm = /^(.*[.?)])\s+([^.?:]{3,60})$/s.exec(lead);
+    if (lm && h2) { lead = lm[1]; h1 = lm[2]; }
+    const z = S[S.length - 1], rest = t.slice(z.b), em = /\.\s+(?=[A-ZÀ-Ü(])/.exec(rest), pm = /\s*\(\d[^)]*\)\s*$/.exec(rest);
+    z.e = em ? z.b + em.index : pm ? z.b + pm.index : t.length;
+    const tail = clean(t.slice(z.e)).replace(/^[.\s]+/, "");
+    const lab = (x) => `<b>${x.m}</b> ${cap(clean(t.slice(x.b, x.e)))}`;
+    if ([...F, ...S].some((x) => !clean(t.slice(x.b, x.e)))) return null;
+    const rows = [[cap(clean(h1)) || "Élément", cap(clean(h2)) || "À associer"]];
+    for (let k = 0; k < Math.max(F.length, S.length); k++) rows.push([F[k] ? lab(F[k]) : "", S[k] ? lab(S[k]) : ""]);
+    return `${lead.trim()}${xtHtml(rows)}${tail ? `<span class="xt-q">${tail}</span>` : ""}`;
+  }
+  if (order && n && n.length > 2) {
+    const z = n[n.length - 1], rest = t.slice(z.b), em = /(\.|\s)\s*(?=(Indiquer|Choisir|Quel|Cochez|\(1 bonne))/.exec(rest);
+    z.e = em ? z.b + em.index : t.length;
+    const tail = clean(t.slice(z.e)).replace(/^[.\s]+/, "");
+    if (n.some((x) => !clean(t.slice(x.b, x.e)))) return null;
+    return `${t.slice(0, n[0].a).trim()}<ol class="xt-o">${n.map((x) => `<li><b>${x.m}</b><span>${cap(clean(t.slice(x.b, x.e)))}</span></li>`).join("")}</ol>${tail ? `<span class="xt-q">${tail}</span>` : ""}`;
+  }
+  return null;
+}
 /* révision nationale 2025 : une journée passe du formulaire à l'appli dès que ses sujets sont en ligne */
 const RN25 = {};
 for (let j = 1; j <= 10; j++)
@@ -3711,7 +3874,7 @@ function rev() {
       const q = Qs[n],
         tf = ft(n);
       return (
-        `<div class="card"><div class="sub">Question ${n + 1}${sk ? " · sans réponse" : ""}</div>${q[4] ? `<div class="ctx">${q[4]}</div>` : ""}<b>${q[0]}</b>` +
+        `<div class="card"><div class="sub">Question ${n + 1}${sk ? " · sans réponse" : ""}</div>${q[4] ? `${ctxB(q[4])}` : ""}<b>${qH(q[0])}</b>` +
         q[1]
           .map((o, k) => {
             const c = q[2].includes(L[k]),
@@ -4180,7 +4343,7 @@ function uxMarks() {
           .map((x, n) => {
             const q = x.q;
             return (
-              `<div class="card">${q[4] ? `<div class="ctx">${q[4]}</div>` : ""}<b>${q[0]}</b>` +
+              `<div class="card">${q[4] ? `${ctxB(q[4])}` : ""}<b>${qH(q[0])}</b>` +
               q[1]
                 .map((o, k) => {
                   const c = q[2].includes(L[k]);
@@ -4556,7 +4719,7 @@ function reportMeta() {
 function reportUrl() {
   const meta = reportMeta(),
     q = Qs && Qs[i],
-    question = q ? (q[4] ? q[4] + "\n" : "") + q[0] : "";
+    question = q ? (q[4] ? ctxT(q[4]) + "\n" : "") + q[0] : "";
   const values = new URLSearchParams({
     usp: "pp_url",
     "entry.177902004": meta.antenne,
@@ -4752,7 +4915,7 @@ function examResults() {
     const q = Qs[n],
       tf = ft(n),
       correct = tf ? (q[2] === "A" ? "Vrai" : "Faux") : q[2].split("").join(" + ");
-    return `<div class="card"><div class="sub">Question ${n + 1}${sk ? " · sans réponse" : ""}</div>${q[4] ? `<div class="ctx">${q[4]}</div>` : ""}<b>${q[0]}</b><div class="ex">${sk ? "Tu n’as pas répondu. " : "Ta réponse : " + (tf ? (g === "A" ? "Vrai" : "Faux") : g.split("").join(" + ")) + ". "}Bonne réponse : <b>${correct}</b>. ${q[3]}</div></div>`;
+    return `<div class="card"><div class="sub">Question ${n + 1}${sk ? " · sans réponse" : ""}</div>${q[4] ? `${ctxB(q[4])}` : ""}<b>${qH(q[0])}</b><div class="ex">${sk ? "Tu n’as pas répondu. " : "Ta réponse : " + (tf ? (g === "A" ? "Vrai" : "Faux") : g.split("").join(" + ")) + ". "}Bonne réponse : <b>${correct}</b>. ${q[3]}</div></div>`;
   }).join("");
   a.innerHTML =
     H(ttl) +
@@ -4930,7 +5093,7 @@ AN["2026"] = {"Toutes les antennes": [["Médecine","d26m"],["Pédiatrie","d26p"]
 [["Médecine","d26m"],["Pédiatrie","d26p"],["Santé publique","d26s"],["Chirurgie","d26c"]].forEach((x)=>{ if (MAT[x[0]]) MAT[x[0]].push(x[1]); if (MAT["Toutes les matières"]) MAT["Toutes les matières"].push(x[1]); });
 const VAL3={"gydl": [], "srab6": [34, 40], "srabg": [47], "srag": [36], "srdl": [26, 36, 37], "srmn": [22, 44, 45, 49, 58], "bk6s2": [27], "bkm": [22, 48, 53, 9, 44], "bkc": [5, 22, 35, 36, 37, 44], "bks": [12, 19, 35, 36, 44, 46, 52], "abc": [14, 15, 18, 22, 23, 25, 32, 37], "abm": [4, 9, 14, 17, 22, 27, 29, 31, 38, 40, 49, 51], "abp": [6, 12, 14, 25, 27, 28, 29, 34, 38, 39, 48, 56, 33, 35, 43], "abs": [6, 19, 21, 23, 34, 36, 37, 40, 42, 44, 51, 52, 53, 54, 31], "dls": [7, 8, 20, 26, 52, 58], "dlp": [15, 16, 25, 38, 40, 41, 48, 50, 51, 52, 5, 19], "dlc": [15, 50, 1], "dlm": [5, 9, 27, 48, 10, 32, 46], "k2p": [7, 18, 24, 25, 27, 30, 32, 50, 51, 55, 1, 38], "k2m": [14, 27, 29, 53], "k2c": [3, 6, 8, 45, 47, 49, 15, 28], "k2s": [35, 42, 43, 46], "agm": [20], "agm2": []};
 Object.keys(VAL3).forEach((k)=>VAL3[k].forEach((n)=>{ try { const q=D[k].Q[n-1]; q[3]=q[3].replace(/ ?À vérifier\.?/g,"").trim(); } catch(e){} }));
-const CH3={"gydl": {"47": ["A", "R\u00e9ponse retenue apr\u00e8s relecture du cours."]}, "srab6": {"25": ["C", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "37": ["C", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "38": ["C", "R\u00e9ponse retenue apr\u00e8s relecture du cours."]}, "srag": {"40": ["ABCE", "R\u00e9ponse retenue apr\u00e8s relecture du cours."]}, "bk6s2": {"26": ["BCDE", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "31": ["A", "R\u00e9ponse retenue apr\u00e8s relecture du cours."]}, "bkm": {"29": ["A", "La rifampicine fait partie du traitement de la l\u00e8pre ; doubler le dolut\u00e9gravir est coh\u00e9rent"], "31": ["A", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "32": ["A", "R\u00e9ponse retenue apr\u00e8s relecture du cours."]}, "bkc": {"28": ["AEF", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "29": ["DE", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "31": ["D", "R\u00e9ponse retenue apr\u00e8s relecture du cours."]}, "bks": {"5": ["B", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "24": ["C", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "43": ["A", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "45": ["A", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "49": ["A", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "51": ["C", "8755 \u00d7 5 % = 437,75 \u2192 438"]}, "abc": {"35": ["CD", "R\u00e9ponse retenue apr\u00e8s relecture du cours."]}, "abp": {"30": ["A", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "37": ["B", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "40": ["C", "R\u00e9ponse retenue apr\u00e8s relecture du cours."]}, "abs": {"11": ["A", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "15": ["A", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "29": ["B", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "49": ["A", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "50": ["B", "Arrondi \u00e0 l'entier le plus proche (39,1) ; je n'arrondissais pas au sup\u00e9rieur"], "55": ["A", "R\u00e9ponse retenue apr\u00e8s relecture du cours."]}, "dls": {"19": ["C", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "21": ["D", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "40": ["B", "Ma propre explication contredisait ma r\u00e9ponse : \u00ab toujours ph\u00e9nom\u00e8ne de masse \u00bb est faux"], "53": ["B", "R\u00e9ponse retenue apr\u00e8s relecture du cours."]}, "dlp": {"13": ["D", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "22": ["C", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "23": ["C", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "33": ["A", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "37": ["B", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "44": ["A", "R\u00e9ponse retenue apr\u00e8s relecture du cours."]}, "dlc": {"24": ["ABC", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "28": ["ABCE", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "44": ["B", "R\u00e9ponse retenue apr\u00e8s relecture du cours."]}, "dlm": {"15": ["A", "Formule de gain d'Hb de ton cours"], "18": ["CE", "R\u00e9ponse retenue apr\u00e8s relecture du cours."]}, "k2p": {"16": ["C", "R\u00e9ponse retenue apr\u00e8s relecture du cours."]}, "k2m": {"19": ["A", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "23": ["D", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "39": ["A", "R\u00e9ponse retenue apr\u00e8s relecture du cours."]}, "k2c": {"7": ["AC", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "25": ["B", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "27": ["AB", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "30": ["BE", "R\u00e9ponse retenue apr\u00e8s relecture du cours."]}, "k2s": {"4": ["A", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "10": ["A", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "12": ["D", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "13": ["B", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "14": ["B", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "15": ["A", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "18": ["D", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "29": ["C", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "36": ["ACDE", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "40": ["ACDF", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "44": ["ABCE", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "45": ["A", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "47": ["ABCE", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "49": ["BC", "R\u00e9ponse retenue apr\u00e8s relecture du cours."]}, "agm2": {"9": ["A", "R\u00e9ponse retenue apr\u00e8s relecture du cours."]}};
+const CH3={"gydl": {"47": ["A", "R\u00e9ponse retenue apr\u00e8s relecture du cours."]}, "srab6": {"25": ["C", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "37": ["C", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "38": ["C", "R\u00e9ponse retenue apr\u00e8s relecture du cours."]}, "srag": {"40": ["ABCE", "R\u00e9ponse retenue apr\u00e8s relecture du cours."]}, "bk6s2": {"26": ["BCDE", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "31": ["A", "R\u00e9ponse retenue apr\u00e8s relecture du cours."]}, "bkm": {"29": ["A", "La rifampicine fait partie du traitement de la l\u00e8pre ; doubler le dolut\u00e9gravir est coh\u00e9rent"], "31": ["A", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "32": ["A", "R\u00e9ponse retenue apr\u00e8s relecture du cours."]}, "bkc": {"28": ["AEF", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "29": ["DE", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "31": ["D", "R\u00e9ponse retenue apr\u00e8s relecture du cours."]}, "bks": {"5": ["B", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "24": ["C", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "43": ["A", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "45": ["A", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "49": ["A", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "51": ["C", "8755 \u00d7 5 % = 437,75 \u2192 438"]}, "abc": {"35": ["CD", "R\u00e9ponse retenue apr\u00e8s relecture du cours."]}, "abp": {"30": ["A", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "37": ["B", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "40": ["C", "R\u00e9ponse retenue apr\u00e8s relecture du cours."]}, "abs": {"11": ["A", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "15": ["A", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "29": ["B", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "49": ["A", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "50": ["B", "Arrondi \u00e0 l'entier le plus proche (39,1) ; je n'arrondissais pas au sup\u00e9rieur"], "55": ["A", "R\u00e9ponse retenue apr\u00e8s relecture du cours."]}, "dls": {"19": ["C", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "21": ["D", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "40": ["B", "Ma propre explication contredisait ma r\u00e9ponse : \u00ab toujours ph\u00e9nom\u00e8ne de masse \u00bb est faux"], "53": ["B", "R\u00e9ponse retenue apr\u00e8s relecture du cours."]}, "dlp": {"13": ["D", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "22": ["C", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "23": ["C", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "33": ["A", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "37": ["B", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "44": ["A", "R\u00e9ponse retenue apr\u00e8s relecture du cours."]}, "dlc": {"24": ["ABC", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "28": ["ABCE", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "44": ["B", "R\u00e9ponse retenue apr\u00e8s relecture du cours."]}, "dlm": {"15": ["A", "Formule de gain d'Hb de ton cours"], "18": ["CE", "R\u00e9ponse retenue apr\u00e8s relecture du cours."]}, "k2p": {"16": ["C", "R\u00e9ponse retenue apr\u00e8s relecture du cours."]}, "k2m": {"19": ["A", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "23": ["D", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "39": ["A", "R\u00e9ponse retenue apr\u00e8s relecture du cours."]}, "k2c": {"7": ["AC", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "25": ["B", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "27": ["AB", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "30": ["BE", "R\u00e9ponse retenue apr\u00e8s relecture du cours."]}, "k2s": {"4": ["A", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "10": ["B", "La r\u00e9union de Lusaka date de 1985. 1987, c'est l'Initiative de Bamako."], "12": ["D", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "13": ["B", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "14": ["B", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "15": ["A", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "18": ["D", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "29": ["C", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "36": ["ACDE", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "40": ["ACDF", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "44": ["ABCE", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "45": ["A", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "47": ["ABCE", "R\u00e9ponse retenue apr\u00e8s relecture du cours."], "49": ["BC", "R\u00e9ponse retenue apr\u00e8s relecture du cours."]}, "agm2": {"9": ["A", "R\u00e9ponse retenue apr\u00e8s relecture du cours."]}};
 Object.keys(CH3).forEach((k)=>Object.keys(CH3[k]).forEach((n)=>{ try { const q=D[k].Q[n-1]; q[2]=CH3[k][n][0]; q[3]=CH3[k][n][1]; } catch(e){} }));
 const COMPOS_LV = (() => { try { const p = JSON.parse(localStorage.getItem("quiz_profile_v1") || "{}"); if (p.niv === "L2" && p.fil === "IDE") return "L2"; if (p.niv === "L2" && p.fil === "SFM") return "L2S"; } catch (e) {} return "L1"; })();
 const COMPOS = Object.assign({}, COMPOS_ALL[COMPOS_LV]);
@@ -5625,7 +5788,7 @@ function fxFindRun(v) {
                 .split("")
                 .map((l) => L[L.indexOf(l)] + ". " + q[1][L.indexOf(l)])
                 .join(" ; ");
-        return `<div class="card"><div class="sub" style="margin:0">${x.mat || ""}</div>${q[4] ? `<div class="ctx">${q[4]}</div>` : ""}<b>${q[0]}</b><div style="margin-top:6px"><span class="rn-badge" style="margin:0">RÉPONSE</span> ${ans}</div><div class="ex">${q[3] || ""}</div></div>`;
+        return `<div class="card"><div class="sub" style="margin:0">${x.mat || ""}</div>${q[4] ? `${ctxB(q[4])}` : ""}<b>${qH(q[0])}</b><div style="margin-top:6px"><span class="rn-badge" style="margin:0">RÉPONSE</span> ${ans}</div><div class="ex">${q[3] || ""}</div></div>`;
       })
       .join("");
 }
@@ -7406,7 +7569,7 @@ function rvQuizRender(m) {
   const q = item.q,
     opts = q[1] || [],
     multi = String(q[2]).length > 1 && !q[5];
-  a.innerHTML = `<section class="rv-hero"><span class="rv-kicker">${q[5] ? "QCD" : "QCM"} · ancien D.E</span><h1>${window.rvTitle}</h1><p>Question ${window.rvAt + 1} / 10 · ${multi ? "plusieurs réponses" : "une réponse"}</p></section>${q[4] ? `<article class="rv-case"><b>Étude de cas</b><p>${pedEsc(String(q[4]))}</p></article>` : ""}<article class="rv-summary"><p class="rv-source">Question tirée des anciens sujets MON D.E.</p><h2>${pedEsc(String(q[0]))}</h2><div class="rv-options">${opts.map((o, j) => `<button onclick="rvChoose(${j},${multi})" data-i="${j}">${q[5] ? "" : String.fromCharCode(65 + j) + ". "}${pedEsc(String(o))}</button>`).join("")}</div><div id="rv-fb"></div><button class="b" id="rv-submit" onclick="rvSubmit(${multi})">Valider</button></article><button class="b g" onclick="${window.rvBack}">← Quitter l’exercice</button>`;
+  a.innerHTML = `<section class="rv-hero"><span class="rv-kicker">${q[5] ? "QCD" : "QCM"} · ancien D.E</span><h1>${window.rvTitle}</h1><p>Question ${window.rvAt + 1} / 10 · ${multi ? "plusieurs réponses" : "une réponse"}</p></section>${q[4] ? `<article class="rv-case"><b>Étude de cas</b><div class="ctx">${ctxH(pedEsc(String(q[4])))}</div></article>` : ""}<article class="rv-summary"><p class="rv-source">Question tirée des anciens sujets MON D.E.</p><h2>${pedEsc(String(q[0]))}</h2><div class="rv-options">${opts.map((o, j) => `<button onclick="rvChoose(${j},${multi})" data-i="${j}">${q[5] ? "" : String.fromCharCode(65 + j) + ". "}${pedEsc(String(o))}</button>`).join("")}</div><div id="rv-fb"></div><button class="b" id="rv-submit" onclick="rvSubmit(${multi})">Valider</button></article><button class="b g" onclick="${window.rvBack}">← Quitter l’exercice</button>`;
   window.rvSelected = [];
 }
 function rvChoose(j, multi) {
@@ -8177,9 +8340,9 @@ function ultPage() {
   let prev = null,
     h = `<div class="ult-bar"><b>${fxEsc(d.m)}</b><span id="ult-clk"></span><span id="ult-cnt"></span></div><div class="sub" style="margin:8px 0 12px">Réponds dans l'ordre que tu veux et modifie tes réponses à tout moment. La correction s'affiche quand tu envoies ton sujet.</div>`;
   d.q.forEach((q, j) => {
-    const c = q[4] && q[4] !== prev ? `<div class="ctx">${q[4]}</div>` : "";
+    const c = q[4] && q[4] !== prev ? `<div class="ctx">${ctxH(q[4])}</div>` : "";
     prev = q[4] || null;
-    h += `<div class="card ult-q" id="ult-q${j}">${c}<div class="sub" style="margin:0 0 4px"><b>Question ${j + 1}</b>${ultIsTF(q) ? " · Vrai ou faux" : q[2].length > 1 ? "" : ""}</div><b>${q[0]}</b><div class="ult-opts">${ultOptHtml(j, q, d.ans[j] || "")}</div></div>`;
+    h += `<div class="card ult-q" id="ult-q${j}">${c}<div class="sub" style="margin:0 0 4px"><b>Question ${j + 1}</b>${ultIsTF(q) ? " · Vrai ou faux" : q[2].length > 1 ? "" : ""}</div><b>${qH(q[0])}</b><div class="ult-opts">${ultOptHtml(j, q, d.ans[j] || "")}</div></div>`;
   });
   h += `<div class="ult-foot"><button class="b" onclick="ultSubmitAsk()">Envoyer mon sujet</button><button class="b g" onclick="ultLeave()">Quitter (le chrono continue)</button></div>`;
   a.innerHTML = h;
@@ -8324,10 +8487,10 @@ function ultResultPage() {
       good = !!g && given === q[2],
       st = !g ? "Sans réponse" : good ? "Juste" : "Faux",
       col = !g ? "var(--mut, #888)" : good ? "var(--ac)" : "#d64541",
-      c = q[4] && q[4] !== prev ? `<details><summary class="sub" style="cursor:pointer">Voir le contexte</summary><div class="ctx">${q[4]}</div></details>` : "";
+      c = q[4] && q[4] !== prev ? `<details><summary class="sub" style="cursor:pointer">Voir le contexte</summary><div class="ctx">${ctxH(q[4])}</div></details>` : "";
     prev = q[4] || null;
     h +=
-      `<div class="card ult-r${good ? " ult-ok" : ""}"><div class="sub" style="margin:0 0 4px;display:flex;justify-content:space-between"><b>Question ${j + 1}</b><b style="color:${col}">${st}</b></div>${c}<b>${q[0]}</b><div style="margin:6px 0">` +
+      `<div class="card ult-r${good ? " ult-ok" : ""}"><div class="sub" style="margin:0 0 4px;display:flex;justify-content:space-between"><b>Question ${j + 1}</b><b style="color:${col}">${st}</b></div>${c}<b>${qH(q[0])}</b><div style="margin:6px 0">` +
       q[1]
         .map((o, k) => {
           const isC = q[2].includes(L[k]),
@@ -8631,7 +8794,7 @@ function rectUrl(r, q) {
     usp: "pp_url",
     "entry.177902004": "Révision nationale 2026",
     "entry.1251943177": rectJ(r.k),
-    "entry.1232857201": "Rectification · " + rectJ(r.k) + " · question " + r.i + "\n" + (q[4] ? q[4] + "\n" : "") + q[0],
+    "entry.1232857201": "Rectification · " + rectJ(r.k) + " · question " + r.i + "\n" + (q[4] ? ctxT(q[4]) + "\n" : "") + q[0],
     "entry.9635494": "",
   });
   return REPORT_FORM + "?" + v.toString();
@@ -8658,8 +8821,8 @@ function rectHome() {
       cur = m;
       return (
         hd + `<div class="card"><div class="sub" style="margin:0 0 6px"><b>${rectJ(r.k)} · question ${r.i}</b>${r.cp ? " · même question : " + r.cp : ""}</div>` +
-        (q[4] ? `<details><summary class="sub" style="cursor:pointer">Voir le contexte</summary><div class="ctx">${q[4]}</div></details>` : "") +
-        `<b>${q[0]}</b><div style="margin:8px 0">` +
+        (q[4] ? `<details><summary class="sub" style="cursor:pointer">Voir le contexte</summary><div class="ctx">${ctxH(q[4])}</div></details>` : "") +
+        `<b>${qH(q[0])}</b><div style="margin:8px 0">` +
         q[1]
           .map(
             (o, j) =>
@@ -9169,21 +9332,51 @@ const FXP = (() => {
         y -= e.h;
       }
     }
-    function ctxBox(c) {
-      const L = wrap(c, 1, 9, CW - 16);
-      const h = L.length * 12.5 + 12;
-      return {
-        h: h + 8,
-        draw: (t) => {
-          rect(MX, t - h, CW, h, BOX);
-          L.forEach((l, k) => txt(MX + 8, t - 6 - 9 - k * 12.5 + 2.2, 1, 9, l, GREY + " rg"));
-        },
+    /* contexte : textes sur fond gris et vrais tableaux quadrillés */
+    function ctxEls(c) {
+      const els = [], LN = "0.72 0.76 0.75";
+      const text = (t, f, col) => {
+        const L = wrap(t, f, 9, CW - 16);
+        els.push({ h: L.length * 12.5 + 5, draw: (y0) => {
+          rect(MX, y0 - (L.length * 12.5 + 5), CW, L.length * 12.5 + 5, BOX);
+          L.forEach((l, k) => txt(MX + 8, y0 - 11 - k * 12.5, f, 9, l, col + " rg"));
+        } });
       };
+      const table = (rows) => {
+        const n = rows[0].length, len = rows[0].map((_, j) => Math.max(6, Math.min(38, Math.max(...rows.map((r) => String(r[j] || "").length))))), sum = len.reduce((x, z) => x + z, 0),
+          W = len.map((x) => (x / sum) * CW);
+        const els2 = rows.map((r, k) => {
+          const f = k ? 1 : 2, C = r.slice(0, n).map((x, j) => wrap(String(x || " "), f, 9, W[j] - 10)), h = Math.max(...C.map((x) => x.length)) * 12 + 6;
+          return { h, draw: (y0) => {
+            if (!k) rect(MX, y0 - h, CW, h, "0.84 0.93 0.91");
+            let x = MX;
+            C.forEach((L, j) => { L.forEach((l, m) => txt(x + 5, y0 - 11 - m * 12, f, 9, l)); rect(x, y0 - h, 0.6, h, LN); x += W[j]; });
+            rect(MX + CW - 0.6, y0 - h, 0.6, h, LN);
+            rect(MX, y0 - h, CW, 0.6, LN);
+            if (!k) rect(MX, y0 - 0.6, CW, 0.6, LN);
+          } };
+        });
+        els.push(...els2, { h: 7, draw: () => {} });
+      };
+      const L = String(c).split("\n");
+      for (let k = 0; k < L.length; k++) {
+        const l = L[k].trim();
+        if (!l) continue;
+        if (l[0] === "|") {
+          const rows = [];
+          while (k < L.length && L[k].trim()[0] === "|") rows.push(xtRow(L[k++]));
+          k--;
+          table(rows);
+        } else if (/^## /.test(l)) text(l.slice(3), 2, "0.1 0.1 0.1");
+        else text(l, 1, GREY);
+      }
+      els.push({ h: 8, draw: () => {} });
+      return els;
     }
     function qBlock(q, n, avec, lastCtx) {
       const els = [];
       if (q[4] && q[4] !== lastCtx.v) {
-        els.push(ctxBox(q[4]));
+        els.push(...ctxEls(q[4]));
         lastCtx.v = q[4];
       }
       const st = wrap(n + ". " + q[0], 2, 10.5, CW);
@@ -10001,7 +10194,7 @@ end = function () {
     const q = Qs && Qs[i];
     if (!q) return;
     const tf = typeof ft === "function" && ft(i);
-    let c = q[4] ? tx(q[4]) : "";
+    let c = q[4] ? tx(ctxT(q[4])) : "";
     if (c.length > 500) c = c.slice(0, 500).replace(/\s+\S*$/, "") + "…";
     const opts = tf ? "Vrai ou Faux ?" : q[1].map((o, k) => L[k] + ". " + tx(o)).join("\n");
     let ans = "";
