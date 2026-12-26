@@ -6579,7 +6579,7 @@ function fxSettings() {
       : `<button class="tile row" style="width:100%" onclick="fxInstallNow()"><span class="e">${fxIc('<rect x="5" y="2" width="14" height="20" rx="3"/><path d="M12 8v6M9 12l3 3 3-3"/>')}</span><span><b>Installer l'application</b><small>L'ajouter à l'écran d'accueil</small></span></button>`) +
     `<button class="tile row" style="width:100%;margin-top:10px" onclick="fxShareApp('parametres')"><span class="e">${fxIc('<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.6" y1="13.5" x2="15.4" y2="17.5"/><line x1="15.4" y1="6.5" x2="8.6" y2="10.5"/>')}</span><span><b>Partager l'application</b><small>Envoyer le lien à tes amis</small></span></button>` +
     `<a class="tile row" style="width:100%;margin-top:10px;text-decoration:none;color:inherit" href="https://forms.gle/j5bbD1gjyJrnaAf76" target="_blank" rel="noopener noreferrer" onclick="gaTrack('signalement_appli')"><span class="e">${fxIc('<path d="M4 21V4h12l-1.5 4L16 12H4"/>')}</span><span><b>Signaler un problème</b><small>Une erreur ou une idée : écris-nous</small></span></a>` +
-    `<a class="tile row" style="width:100%;margin-top:10px;text-decoration:none;color:inherit" href="mailto:appmonde.support@gmail.com" onclick="gaTrack('contact_support')"><span class="e">${fxIc('<rect x="3" y="5" width="18" height="14" rx="2"/><polyline points="3 7 12 13 21 7"/>')}</span><span><b>Contacter le support</b><small>appmonde.support@gmail.com</small></span></a>` +
+    `<button type="button" class="tile row" style="width:100%;margin-top:10px" onclick="fxSupport()"><span class="e">${fxIc('<rect x="3" y="5" width="18" height="14" rx="2"/><polyline points="3 7 12 13 21 7"/>')}</span><span><b>Contacter le support</b><small>Par WhatsApp ou par e-mail</small></span></button>` +
     `<p><button class="b g" onclick="menu()">← Accueil</button></p>` +
     `<p class="fx-sig">by Anthoo's · MON D.E v${FX_VER}</p>`;
 }
@@ -7949,8 +7949,25 @@ function mnSetY(i) {
   mnJ = new Set([...mnJ].filter((j) => js.includes(j)));
   mnSetup();
 }
+/* questions absentes de l'appareil : on les demande au serveur, sinon on dit pourquoi */
+function mnVide(back) {
+  const forc = MONDE_TEST && localStorage.getItem("monde_pay_test_v1") === "1";
+  a.innerHTML = `<div class="hero"><div class="tag">🎲 Mélange national</div><h1>Questions à télécharger</h1><div>Les questions de la révision nationale ne sont pas encore sur cet appareil.</div></div><div class="card" id="mn-v"><div class="sub" role="status">Téléchargement en cours…</div></div><p><button class="b g" onclick="${back}">← Retour</button></p>`;
+  const say = (t, b) => {
+    const c = document.getElementById("mn-v");
+    if (c) c.innerHTML = `<div class="sub" role="status" style="line-height:1.5">${t}</div>${b || ""}`;
+  };
+  const again = `<button class="b" style="margin-top:12px" onclick="mnVide('${back}')">Réessayer</button>`;
+  Promise.resolve(window.mondeSync ? window.mondeSync() : null).then((x) => {
+    if (!x) return say("Pas de connexion. Connecte-toi à Internet puis réessaie.", again);
+    if (x.add) return say("C'est téléchargé. L'application doit redémarrer pour les afficher.", `<button class="b" style="margin-top:12px" onclick="location.reload()">Redémarrer</button>`);
+    say(forc ? "Version test : « Accès : OUI (forcé) » ouvre les pages, mais le serveur n'envoie les questions qu'à un compte activé. Active ton compte dans Supabase (table acces) pour les voir." : "Le serveur n'a pas trouvé d'accès complet pour ton compte.",
+      forc ? "" : `<button class="b" style="margin-top:12px" onclick="pgPaywall('Le mélange national')">Voir l'accès complet</button>`);
+  });
+}
 function mnYear() {
   const ser = mnMode === "serie";
+  if (!MN_YS.some((y, i) => mnUnits(mnJs(i), "Toutes", i).length)) return mnVide(ser ? "mnSerie()" : "mnHome()");
   a.innerHTML =
     `<div class="hero"><div class="tag">${ser ? "👥 Série commune" : "🎯 Mon mélange"}</div><h1>Choisis l'année</h1><div>Tu choisis ensuite les journées et la matière.</div></div><div class="list">` +
     MN_YS.map((y, i) => {
@@ -8055,6 +8072,7 @@ function mnReady(created) {
     return;
   }
   mnSaveCode(d);
+  if (!mnList(d).length) return mnVide("mnSerie()");
   const n = mnList(d).length,
     sent = uxLS.get("mn_sent", {})[d.code];
   a.innerHTML = `<div class="hero"><div class="tag">👥 Série commune</div><h1>${created === true ? "Série créée" : "Série prête"}</h1><div>${mnYL(d.yi)} · ${n} questions · ${d.mat === "Toutes" ? "toutes matières" : d.mat} · ${d.js.map((j) => j.replace("J", "Journée ")).join(", ")}</div></div><div class="card" style="text-align:center"><div class="sub">Code de la série</div><div class="big" style="letter-spacing:2px">${mnFmt(d.code)}</div><div class="sub">Valable jusqu'au ${d.exp}</div></div>${sent ? `<div class="sub">Ton score est déjà dans le classement : ${sent.s} / ${sent.n}.</div>` : ""}<p><button class="b" onclick="mnPlay()">${sent ? "Rejouer sans classement" : "Commencer"}</button><button class="b" onclick="mnWa()">Partager le code sur WhatsApp</button><button class="b g" onclick="mnRank()">Voir le classement</button><button class="b g" onclick="mnHome()">← Retour</button></p>`;
@@ -12168,6 +12186,34 @@ main .fx-pr .pgc{padding:14px 16px}
   examResults = note(examResults);
 })();
 </script>
+<style>#sp-s .b{display:flex;align-items:center;justify-content:center;width:100%;min-height:50px;box-sizing:border-box;margin:0 0 10px;text-decoration:none}#sp-s .sp-a{margin:4px 0 12px;font-size:13px;color:var(--mut);text-align:center;user-select:all;-webkit-user-select:all}</style>
+<script type="text/x-monde">/* ===== Contacter le support : WhatsApp, e-mail ou adresse à copier ===== */
+(function () {
+  const MAIL = "appmonde.support@gmail.com", WA = "2250748611371";
+  const _h = fxOvHide;
+  fxOvHide = function () { _h.apply(this, arguments); const e = document.getElementById("sp-s"); if (e) e.remove(); };
+  window.fxSupport = () => fxOvOpen("support", () => {
+    const S = sbSess(), P = fxProf || {}, E = encodeURIComponent;
+    const t = `Bonjour, j'ai besoin d'aide avec MON D.E.\nNom : ${P.name || ""}\nE-mail : ${(S && S.email) || ""}\nFilière et niveau : ${fxFilNow()} · ${fxNivNow()}\n\nMon problème : `;
+    /* sur ordinateur, un lien « mailto » n'ouvre souvent rien : on ouvre Gmail */
+    const pc = !/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) && !(navigator.maxTouchPoints > 1);
+    const ml = pc ? `https://mail.google.com/mail/?view=cm&fs=1&to=${MAIL}&su=${E("MON D.E : aide")}&body=${E(t)}` : `mailto:${MAIL}?subject=${E("MON D.E : aide")}&body=${E(t)}`;
+    document.body.insertAdjacentHTML("beforeend", `<div class="nv-sheet" id="sp-s" role="dialog" aria-modal="true" aria-labelledby="sp-t"><div><h2 id="sp-t">Contacter le support</h2><p>Explique ton problème. Ajoute une capture d'écran si tu peux.</p><a class="b" data-c="whatsapp" href="https://wa.me/${WA}?text=${E(t)}" target="_blank" rel="noopener">WhatsApp</a><a class="b g" data-c="email" href="${ml}"${pc ? ' target="_blank" rel="noopener"' : ""}>E-mail</a><button type="button" class="b g" id="sp-c">Copier l'adresse e-mail</button><div class="sp-a">${MAIL}</div><button type="button" class="nv-x">Fermer</button></div></div>`);
+    const w = document.getElementById("sp-s"), c = w.querySelector("#sp-c");
+    w.querySelector(".nv-x").onclick = () => fxOvClose();
+    w.onclick = (e) => { if (e.target === w) fxOvClose(); };
+    w.querySelectorAll("a").forEach((x) => x.addEventListener("click", () => { try { gaTrack("contact_support", { moyen: x.dataset.c }); } catch (e) {} }));
+    c.onclick = () => {
+      const ok = () => (c.textContent = "Adresse copiée"), ko = () => {
+        const i = document.createElement("textarea"); i.value = MAIL; i.style.cssText = "position:fixed;opacity:0"; w.append(i); i.select();
+        let d = false; try { d = document.execCommand("copy"); } catch (e) {}
+        i.remove(); d ? ok() : (c.textContent = "Appuie longtemps sur l'adresse pour la copier");
+      };
+      navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(MAIL).then(ok, ko) : ko();
+    };
+  });
+})();
+</script>
 <style>
 .pv h2{font-size:19px;line-height:1.25;margin:22px 0 8px}.pv p,.pv li{line-height:1.55}.pv ul{margin:0 0 10px;padding-left:20px}.pv li{margin-bottom:6px}
 .pv-x{display:block;width:100%;min-height:48px;margin:14px 0 0;border:0;background:none;color:var(--nv-red,#c62828);font:inherit;font-weight:700;cursor:pointer;text-decoration:underline}
@@ -12196,7 +12242,7 @@ main .fx-pr .pgc{padding:14px 16px}
 <h2>Où vont tes informations</h2><p>Ton compte et ta progression sont gardés sur un serveur en ligne sécurisé. Des services extérieurs nous aident à faire fonctionner l'application : envoi des e-mails, classement, signalements d'erreurs et hébergement. Ils reçoivent seulement ce qu'il faut pour ça.</p><p>Nous utilisons aussi Google Analytics pour savoir quelles rubriques sont les plus utilisées. Ton nom et ton e-mail n'y sont pas envoyés.</p>
 <h2>Ce que nous ne faisons pas</h2><ul><li>Nous ne vendons pas tes informations.</li><li>Nous n'affichons pas de publicité.</li></ul>
 <h2>Supprimer ton compte</h2><p>Va dans Paramètres › Supprimer mon compte. Ton compte, ton profil, ta progression et ton accès payant sont effacés <b>pour toujours</b>. Pour retirer aussi ton prénom du classement, écris-nous.</p>
-<h2>Nous écrire</h2><p>Pour une question, une correction ou une suppression : <a href="mailto:${MAIL}" style="color:var(--ac)">${MAIL}</a></p>
+<h2>Nous écrire</h2><p>Pour une question, une correction ou une suppression : <b>${MAIL}</b></p><button type="button" class="b g" onclick="fxSupport()">Contacter le support</button>
 <p><button class="b g" onclick="menu()">← Retour</button></p></div>`;
     window.scrollTo(0, 0);
   };
