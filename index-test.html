@@ -6648,7 +6648,7 @@ function fxSetMix(v) {
   fxSettings();
 }
 /* partager le lien de l'application */
-const FX_VER = "2027.01.30";
+const FX_VER = "2027.01.31";
 const FX_URL = "https://le450.github.io/quiz-de-26/",
   FX_SHTXT =
     "Je révise le D.E infirmier avec MON D.E : plus de 3 000 questions corrigées et expliquées, gratuit. Essaie toi aussi :";
@@ -6695,7 +6695,7 @@ function fxSettings() {
   const st = fxIsInst();
   a.innerHTML =
     `<div class="fx-prof">${fxProf ? fxAvatar(fxProf.av, 72) : ""}<div><b>${fxProf ? fxEsc(fxProf.name) : ""}</b><button class="lnk" onclick="fxProfileEdit()">Modifier mon profil</button></div></div>` +
-    (ncApk() ? "" : `<button type="button" class="tile row nc-r" style="width:100%;margin-top:10px" onclick="ncOuvrir()"><span class="e">${fxIc('<path d="M20 21a8 8 0 0 0-16 0"/><circle cx="12" cy="8" r="5"/>')}</span><span><b>Comment on t'appelle</b><small>${fxEsc(fxCourt() || "Pas encore choisi")}</small></span></button>`) +
+    (ncApk() ? "" : `<button type="button" class="tile row nc-r" style="width:100%;margin-top:10px" onclick="ncOuvrir()"><span class="e">${fxIc('<path d="M20 21a8 8 0 0 0-16 0"/><circle cx="12" cy="8" r="5"/>')}</span><span><b>Ton surnom</b><small>${fxEsc(fxCourt() || "Pas encore choisi")}</small></span></button>`) +
     `<div class="sec">Apparence</div><div class="card"><b>Thème</b>${fxSegHTML(
       [
         ["system", "Auto"],
@@ -11692,6 +11692,7 @@ fxFilApplyM();
       "Ton profil",
       "Choisis comment tu apparais dans l'appli.",
       `<label class="onb-f"><span>Ton prénom ou ton nom</span><div class="onb-in"><input id="onb-nm" maxlength="24" autocomplete="given-name" placeholder="Ex. Awa" value="${esc(st.name)}"></div></label>` +
+        `<label class="onb-f"><span>Ton surnom (un seul nom)</span><div class="onb-in"><input id="onb-sn" maxlength="18" autocomplete="nickname" placeholder="Ex. Marc" aria-describedby="onb-sn-d" value="${esc(st.sn || "")}"></div></label><p id="onb-sn-d" class="sub" style="margin:4px 0 0">C'est le nom qu'on utilise pour te parler, à l'accueil et dans les rappels.</p>` +
         `<div class="onb-h">Ton image</div><div class="onb-av">` +
         FX_MODELS.map((m, i) => `<button type="button" class="${!st.photo && av.m === i ? "on" : ""}" onclick="onbAv(${i})">${fxAvatar({ g: av.g, m: i, s: av.s }, 84)}<span>${m[0]}</span></button>`).join("") +
         `<label class="${st.photo ? "on" : ""}"><span class="onb-ph">${st.photo ? `<img src="${st.photo}" alt="">` : cam}</span><span>${st.photo ? "Changer ma photo" : "Ma photo"}</span><input type="file" id="onb-file" accept="image/*" onchange="onbPhoto(this)" style="position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:0"></label></div>` +
@@ -11702,7 +11703,9 @@ fxFilApplyM();
         `<div id="onb-msg" class="onb-msg" role="alert"></div><button class="onb-btn" id="onb-go" onclick="onbProfGo()">Continuer</button>`,
     );
     $("onb-nm").addEventListener("input", (e) => (st.name = e.target.value));
-    $("onb-nm").addEventListener("keydown", (e) => e.key === "Enter" && onbProfGo());
+    $("onb-nm").addEventListener("keydown", (e) => e.key === "Enter" && $("onb-sn").focus());
+    $("onb-sn").addEventListener("input", (e) => (st.sn = e.target.value));
+    $("onb-sn").addEventListener("keydown", (e) => e.key === "Enter" && onbProfGo());
   }
   window.onbAv = (i) => { st.av.m = i; st.photo = ""; profile(); };
   window.onbSet = (k, v) => { st.av[k] = v; profile(); };
@@ -11729,7 +11732,10 @@ fxFilApplyM();
   window.onbProfGo = () => {
     const v = (st.name || "").trim().replace(/\s+/g, " ");
     if (v.length < 2) return msg("Entre ton prénom ou ton nom (2 lettres minimum).");
-    st.name = v.slice(0, 24);
+    st.name = v.slice(0, 24).trim();
+    const sn = (st.sn || "").trim();
+    if (sn && !ncUn(sn)) { $("onb-sn").focus(); return msg(/\s/.test(sn) ? "Surnom : un seul nom, sans espace." : "Surnom : 2 à 18 lettres, sans chiffre."); }
+    if (!sn && !ncUn(st.name)) { $("onb-sn").focus(); return msg("Ajoute ton surnom : un seul nom. Exemple : Marc."); }
     level();
   };
 
@@ -11756,6 +11762,7 @@ fxFilApplyM();
     if (st.photo) av.photo = st.photo;
     fxProf = { name: st.name, fil: st.fil, niv: st.niv, av };
     uxLS.set("quiz_profile_v1", fxProf);
+    if (ncUn(st.sn)) uxLS.set(NC_K, { p: st.name, n: ncUn(st.sn) });
     busy(true, "Enregistrement…");
     try { await Promise.race([sbPushProfile(), new Promise((r) => setTimeout(r, 6000))]); } catch (e) {}
     gaTrack("profil_cree", { filiere: st.fil, niveau: st.niv });
