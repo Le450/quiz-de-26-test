@@ -4598,7 +4598,8 @@ new MutationObserver(() => {
 uxApplyTheme(uxTh);
 
 /* Reprise des compositions et examens chronométrés */
-const DRAFT_KEY = "monde_composition_draft_v1";
+/* une composition gardée par type : D.E et autres sujets (2 au plus), séance du jour, sujet corrigé à la fin, exercice, révision */
+const DRAFT_KEY = "monde_composition_draft_v1", DRAFT_P = "monde_draft_v2_";
 let examActive = false,
   examDuration = 30,
   examTimer = null,
@@ -4607,15 +4608,44 @@ let examActive = false,
   examFinishedAt = 0,
   examPool = [];
 let draftSelection = [];
-function draftRead() {
+const draftUid = () => { try { return String((JSON.parse(localStorage.getItem("monde_auth_v1") || "null") || {}).uid || "local"); } catch (e) { return "local"; } };
+const draftPre = () => DRAFT_P + draftUid() + "|";
+function draftId() {
+  if (examActive) return "x";
+  const t = String(ttl || "");
+  return t === "Séance du jour" ? "s" : pgK ? "c" + pgK : /^(Exercice|Quiz|Mélange|Série)/.test(t) ? "e" : "r";
+}
+/* reprise unique de l'ancienne composition enregistrée */
+(() => {
   try {
-    return JSON.parse(localStorage.getItem(DRAFT_KEY) || "null");
-  } catch (e) {
-    return null;
-  }
+    if (localStorage.getItem("monde_draft_mig_v1")) return;
+    localStorage.setItem("monde_draft_mig_v1", "1");
+    const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || "null");
+    if (d && Array.isArray(d.q) && d.q.length) {
+      d.id = d.t === "Séance du jour" ? "s" : d.pk ? "c" + d.pk : "e";
+      d.at = 1;
+      localStorage.setItem(draftPre() + d.id, JSON.stringify(d));
+    }
+  } catch (e) {}
+})();
+function draftList() {
+  const p = draftPre(), l = [];
+  try {
+    Object.keys(localStorage).filter((k) => k.startsWith(p)).forEach((k) => {
+      let d = null;
+      try { d = JSON.parse(localStorage.getItem(k)); } catch (e) {}
+      if (d && Array.isArray(d.q) && d.q.length && d.i < d.q.length) { d.id = k.slice(p.length); l.push(d); }
+      else localStorage.removeItem(k);
+    });
+  } catch (e) {}
+  return l.sort((x, y) => (y.at || 0) - (x.at || 0));
+}
+function draftRead(id) {
+  const l = draftList();
+  return (id ? l.find((d) => d.id === id) : l[0]) || null;
 }
 function draftSave() {
-  if (examActive || !Qs || !Qs.length || i >= Qs.length) return;
+  if ((examActive && typeof ultLive !== "undefined" && ultLive) || !Qs || !Qs.length || i >= Qs.length) return;
   try {
     const packed = Qs.map((q, j) => {
       const z = [...q];
@@ -4623,15 +4653,19 @@ function draftSave() {
       if (q.uid) z[6] = q.uid;
       return z;
     });
-    localStorage.setItem(
-      DRAFT_KEY,
-      JSON.stringify({ q: packed, t: ttl, i, s, w: W, sel: [...(sel || [])], pk: pgK || null }),
-    );
+    const id = draftId(), d = { q: packed, t: ttl, i, s, w: W, sel: [...(sel || [])], pk: pgK || null, at: Date.now() };
+    /* question déjà corrigée : la reprise passe à la suivante */
+    if (!examActive && typeof done !== "undefined" && done && a.querySelector("#f .ex")) { d.i = i + 1; d.sel = []; if (d.i >= Qs.length) return; }
+    if (examActive) Object.assign(d, { sub: examSubject, dur: examDuration, end: examDuration ? examFinishedAt : 0 });
+    else try { if (exoTimer && Qs === exoQs) d.xe = exoEnd; } catch (e) {}
+    const put = () => localStorage.setItem(draftPre() + id, JSON.stringify(d));
+    try { put(); } catch (e) { draftList().filter((x) => x.id !== id).slice(-1).forEach((x) => draftClear(x.id)); put(); }
+    if (id[0] === "c") draftList().filter((x) => x.id[0] === "c").slice(2).forEach((x) => draftClear(x.id));
   } catch (e) {}
 }
-function draftClear() {
+function draftClear(id) {
   try {
-    localStorage.removeItem(DRAFT_KEY);
+    localStorage.removeItem(draftPre() + (id || draftId()));
   } catch (e) {}
 }
 function draftReset() {
@@ -4642,11 +4676,22 @@ function draftReset() {
   if (Qs && Qs.length) show();
   else menu();
 }
-function draftDiscard() {
-  draftClear();
+function draftDiscard(id) {
+  draftClear(id);
   Qs = null;
   W = [];
   menu();
+}
+/* « Question 4 sur 20 · 12 min restantes » */
+function draftTxt(d) {
+  const e = d.end || d.xe || 0, m = Math.ceil((e - Date.now()) / 60000);
+  return `Question ${(d.i || 0) + 1} sur ${d.q.length}` + (e ? (m > 0 ? ` · encore ${m} min` : " · temps écoulé") : "");
+}
+/* une composition arrêtée se garde : texte de la fenêtre « Quitter » */
+function draftQuitTxt() {
+  let t = false;
+  try { t = examActive ? !!examDuration : !!(exoTimer && Qs === exoQs); } catch (e) {}
+  return "Ton travail est gardé : tu pourras le reprendre depuis l'accueil." + (t ? " Le chrono continue de tourner." : "");
 }
 function pgGuessKey(t) {
   try {
@@ -4677,14 +4722,16 @@ function pgGuessKey(t) {
   } catch (e) {}
   return null;
 }
-function draftResume() {
-  const d = draftRead();
-  if (!d || !Array.isArray(d.q) || !d.q.length) {
-    draftClear();
+function draftResume(id) {
+  const d = draftRead(id);
+  if (!d) {
     menu();
     return;
   }
-  examActive = false;
+  if (examTimer) clearInterval(examTimer);
+  examTimer = null;
+  const ex = d.id === "x";
+  examActive = ex;
   Qs = d.q;
   Qs.forEach((q) => {
     if (q[6]) {
@@ -4695,11 +4742,19 @@ function draftResume() {
   Qs.fxP = true;
   TF = 0;
   ttl = d.t || "Composition";
-  pgK = d.pk || pgGuessKey(d.t);
+  pgK = ex ? null : d.pk || pgGuessKey(d.t);
   pgRec = false;
   i = Math.max(0, Math.min(d.i || 0, Qs.length - 1));
   s = d.s || 0;
   W = Array.isArray(d.w) ? d.w : [];
+  if (ex) {
+    examSubject = d.sub || "";
+    examDuration = d.dur || 0;
+    examFinishedAt = d.end || 0;
+    examPool = Qs;
+    again = exoStart;
+    gaAttemptLogged = false;
+  } else if (draftId() !== d.id) draftClear(d.id);
   draftSelection = Array.isArray(d.sel) ? d.sel : [];
   show();
   sel = new Set(draftSelection);
@@ -4708,7 +4763,17 @@ function draftResume() {
   });
   const v = document.getElementById("v");
   if (v) v.disabled = !sel.size;
-  draftSave();
+  if (ex && examDuration) {
+    examTimer = setInterval(examTick, 1000);
+    examTick();
+  } else if (!ex && d.xe) {
+    if (exoTimer) clearInterval(exoTimer);
+    exoQs = Qs;
+    exoEnd = d.xe;
+    exoTimer = setInterval(exoTick, 1000);
+    exoTick();
+  }
+  if (a.querySelector("#f")) draftSave();
 }
 const REPORT_FORM =
   "https://docs.google.com/forms/d/e/1FAIpQLSdPYe0Cw_sI8Htj9ninsfWg_-6C1r3eB1GyfGV0I9dKG8Eqmg/viewform";
@@ -4771,6 +4836,7 @@ const _showForDraft = show;
 show = function () {
   _showForDraft();
   if (examActive) {
+    draftSave();
     examShowControls();
     addReportButton();
     return;
@@ -4792,7 +4858,7 @@ show = function () {
 document.addEventListener(
   "click",
   (e) => {
-    if (e.target && e.target.matches(".o") && !examActive) setTimeout(draftSave, 0);
+    if (e.target && e.target.closest && e.target.closest("#a .o[data-k]") && a.querySelector("#v")) setTimeout(draftSave, 0);
   },
   true,
 );
@@ -4806,13 +4872,14 @@ menu = function () {
   _menuForDraft();
   const h = a.querySelector(".hero");
   if (!h) return;
-  const d = draftRead();
-  if (d && Array.isArray(d.q) && d.q.length) {
+  /* la plus récente en premier ; trois au plus, en plus de la séance du jour */
+  const dl = draftList(), dn = dl.filter((d) => d.id !== "s").slice(0, 3);
+  dl.filter((d) => d.id === "s" || dn.includes(d)).reverse().forEach((d) => {
     h.insertAdjacentHTML(
       "afterend",
-      `<div class="card" style="margin:10px 0"><b>Composition en cours · ${d.t || "Sujet"}</b><div class="sub">Question ${(d.i || 0) + 1} sur ${d.q.length}</div><button class="b" onclick="draftResume()">Reprendre</button><button class="b g" onclick="draftDiscard()">Remettre à zéro</button></div>`,
+      `<div class="card" style="margin:10px 0"><b>Composition en cours · ${fxEsc(d.t || "Sujet")}</b><div class="sub">${draftTxt(d)}</div><button class="b" onclick="draftResume('${d.id}')">Reprendre</button><button class="b g" onclick="draftDiscard('${d.id}')">Supprimer</button></div>`,
     );
-  }
+  });
 };
 /* sujet avec corrigé à la fin : m = matière, min = 0 pour aucun chrono */
 function examBegin(l, m, min) {
@@ -4868,6 +4935,7 @@ function examShowControls() {
         examActive = false;
         if (examTimer) clearInterval(examTimer);
         examTimer = null;
+        fxLiveQ = false;
         menu();
       });
     };
@@ -4880,6 +4948,13 @@ function examTick() {
   if (Date.now() >= examFinishedAt) {
     if (examTimer) clearInterval(examTimer);
     examTimer = null;
+    /* une réponse cochée mais pas encore validée compte */
+    if (i < Qs.length && sel && sel.size && a.querySelector("#v")) {
+      const g = [...sel].sort().join(""), ok = g === Qs[i][2];
+      s += ok ? 1 : ft(i) ? -1 : 0;
+      if (!ok) W.push([i, g, false]);
+      i++;
+    }
     while (i < Qs.length) W.push([i, "", true]), i++;
     examResults();
   }
@@ -4888,6 +4963,7 @@ const _checkForDraft = check;
 check = function (skip) {
   if (!examActive) {
     _checkForDraft(skip);
+    draftSave();
     addReportButton();
     return;
   }
@@ -4915,7 +4991,7 @@ function examResults() {
     clearInterval(examTimer);
     examTimer = null;
   }
-  draftClear();
+  if (!(typeof ultLive !== "undefined" && ultLive)) draftClear("x");
   try {
     const ko = new Map(W.map((w) => [w[0], w[2]]));
     Qs.forEach((q, n) => ko.get(n) || fxRec(q, !ko.has(n)));
@@ -4995,7 +5071,7 @@ addReportButton = function () {
 };
 const _draftResumeForGA = draftResume;
 draftResume = function () {
-  _draftResumeForGA();
+  _draftResumeForGA.apply(this, arguments);
   const m = reportMeta();
   gaTrack("composition_resumed", {
     antenne: m.antenne,
@@ -5513,7 +5589,7 @@ const FX_KEYS = [
 ];
 function fxCode() {
   const o = {};
-  FX_KEYS.forEach((k) => {
+  syKeys().forEach((k) => {
     try {
       const v = localStorage.getItem(k);
       if (v !== null) o[k] = v;
@@ -5558,6 +5634,12 @@ function fxFile() {
   fxMsg("Fichier téléchargé.", true);
 }
 let fxArm = false;
+/* un code reçu d'une autre personne ne doit contenir que des données, jamais de page web */
+function fxSafe(k, v) {
+  if (typeof v !== "string") return false;
+  try { JSON.parse(v); } catch (e) { return false; }
+  return k === "quiz_marks_v1" || !/[<>]|\\u00|\\"/.test(v);
+}
 function fxRestore(txt) {
   const el = document.getElementById("fx-in");
   txt = (txt || el.value || "").trim();
@@ -5580,7 +5662,7 @@ function fxRestore(txt) {
   }
   try {
     Object.keys(o).forEach((k) => {
-      if (FX_KEYS.includes(k) && typeof o[k] === "string") localStorage.setItem(k, o[k]);
+      if (syIs(k) && !/ult/.test(k) && fxSafe(k, o[k])) localStorage.setItem(k, o[k]);
     });
   } catch (e) {
     fxMsg("Impossible d'écrire sur cet appareil.", false);
@@ -5759,7 +5841,7 @@ function fxStatsPage() {
   const mx = Math.max(1, ...days.map((x) => x[1]));
   a.innerHTML =
     `<div class="hero"><div class="tag">Mes statistiques</div><h1>${A ? Math.round((G / A) * 100) + " % de réussite" : "Pas encore de données"}</h1><div>${A ? A + " réponses données sur cet appareil." : "Réponds à quelques questions pour voir tes statistiques."}</div></div>` +
-    `<div class="card"><b>En bref</b><div class="sub" style="margin:4px 0">${P.seen} / ${P.tot} questions vues · ${Object.keys(fxErr).length} erreur${Object.keys(fxErr).length > 1 ? "s" : ""} à revoir · ${uxDayCount()} jour${uxDayCount() > 1 ? "s" : ""} de révision d'affilée</div></div>` +
+    `<div class="card"><b>En bref</b><div class="sub" style="margin:4px 0">${P.seen} / ${P.tot} questions vues · ${((n) => n + " question" + (n > 1 ? "s" : "") + " à revoir aujourd'hui")(srInfo().now.length)} · ${uxDayCount()} jour${uxDayCount() > 1 ? "s" : ""} de révision d'affilée</div></div>` +
     `<div class="card"><b>Ce qu'il te reste</b><div class="sub" style="margin:4px 0">${P.left ? `${P.left} question${P.left > 1 ? "s" : ""} pas encore vue${P.left > 1 ? "s" : ""} sur ${P.tot}.` : "Tu as vu toutes les questions."}</div><div class="bar" style="margin:10px 0"><i style="width:${(P.seen / Math.max(1, P.tot)) * 100}%"></i></div>${P.left ? `<div class="sub">${fxNivNow() === "L3" && fxDays() > 0 ? `D.E dans ${fxDays()} jour${fxDays() > 1 ? "s" : ""}. ` : ""}À ${P.q} questions par jour, tu auras tout vu en ${Math.ceil(P.left / P.q)} jour${Math.ceil(P.left / P.q) > 1 ? "s" : ""}. Aujourd'hui : ${fxDaily[fxToday()] || 0} / ${P.q}.</div>` : ""}</div>` +
     `<div class="card"><b>7 derniers jours</b><div class="days" style="margin-top:8px">${days.map((x) => `<div><span>${x[1] || ""}</span><i style="height:${Math.round((x[1] / mx) * 70) || 2}px"></i>${x[0]}</div>`).join("")}</div></div>` +
     `<div class="sec">Par matière</div>` +
@@ -5919,7 +6001,7 @@ menu = function () {
   const r = a.querySelector('button[onclick="rn()"]');
   if (!r) return;
   const ic = (p) => `<svg class="icon icon-lg" viewBox="0 0 24 24">${p}</svg>`,
-    n = Object.keys(fxErr).length,
+    n = Object.keys(fxErr).filter((u) => fxIdx().by[u]).length,
     P = fxQuota(),
     un = fxUnread().length,
     df = fxDefiRes();
@@ -6015,6 +6097,49 @@ const fxType = () => {
   return t;
 };
 const fxName = () => (fxProf && fxProf.name ? fxProf.name : "");
+/* ---------- nom court : un seul nom, pour l'accueil et les rappels de l'APK ---------- */
+const NC_K = "monde_appel_v1";
+const ncUn = (v) => {
+  const n = String(v || "").trim().replace(/\u2019/g, "'");
+  if (!/^\p{L}[\p{L}\p{M}'-]{1,17}$/u.test(n)) return "";
+  return n === n.toUpperCase() || n === n.toLowerCase() ? n.toLowerCase().replace(/(^|[-'])(\p{L})/gu, (x, a1, b1) => a1 + b1.toUpperCase()) : n;
+};
+const ncLu = () => { const x = uxLS.get(NC_K, null); return x && x.p === fxName() ? x : null; };
+/* dans l'APK, le nom choisi dans l'APK passe d'abord */
+const ncNat = () => { try { return ncApk() ? ncUn(MondeAndroid.nomTexte()) : ""; } catch (e) { return ""; } };
+const fxCourt = () => { const x = ncLu(); return ncNat() || (x && x.n) || ncUn(fxName()); };
+function ncMaj() {
+  const h = a.querySelector(".fx-hello h2"), g = a.querySelector(".gm-home .gm-t b"), n = fxCourt();
+  if (h) h.textContent = "Bonjour" + (n ? " " + n : "") + " 👋";
+  if (g) { if (g.firstChild.nodeType === 3) g.firstChild.remove(); if (n) g.prepend(n + " · "); }
+}
+function ncOuvrir() {
+  if (document.getElementById("nc-s")) return;
+  const p = fxName();
+  document.body.insertAdjacentHTML("beforeend", `<div class="nv-sheet" id="nc-s" role="dialog" aria-modal="true" aria-labelledby="nc-t"><div><h2 id="nc-t">Comment veux-tu qu'on t'appelle ?</h2><p>Écris un seul nom, pas ton nom complet. Exemple : Marc.</p><input id="nc-i" class="search-box" style="padding-left:14px" maxlength="24" autocomplete="given-name" aria-label="Un seul nom" placeholder="Un seul nom" value="${fxEsc(fxCourt())}"><div id="nc-e" class="fx-err" role="alert"></div><button type="button" class="b" id="nc-o" style="width:100%">Enregistrer</button><button type="button" class="nv-x">Plus tard</button></div></div>`);
+  const w = document.getElementById("nc-s"), i1 = w.querySelector("#nc-i"), e1 = w.querySelector("#nc-e");
+  const ok = () => {
+    const v = i1.value.trim(), n = ncUn(v);
+    if (!n) { e1.textContent = !v ? "Écris ton nom" : /\s/.test(v) ? "Un seul nom, sans espace" : "2 à 18 lettres, sans chiffre"; i1.focus(); return; }
+    uxLS.set(NC_K, { p, n });
+    w.remove(); ncMaj(); uxToast("C'est noté, " + n);
+    if (a.querySelector(".nc-r")) fxSettings();
+  };
+  w.querySelector("#nc-o").onclick = ok;
+  w.querySelector(".nv-x").onclick = () => w.remove();
+  i1.oninput = () => (e1.textContent = "");
+  i1.onkeydown = (e) => { if (e.key === "Enter") ok(); };
+}
+/* dans l'APK, c'est l'APK qui pose la question */
+const ncApk = () => !!(window.MondeAndroid && MondeAndroid.changerNom);
+let ncVu = "";
+setInterval(() => {
+  if (ncApk() && a.querySelector(".fx-hello")) { const n = fxCourt(); if (n !== ncVu) { ncVu = n; ncMaj(); } }
+  if (!fxName() || fxCourt() || ncLu() || ncApk() || document.hidden || !a.querySelector(".fx-hello")) return;
+  if ([...document.querySelectorAll('[role=dialog]')].some((d) => d.getClientRects().length)) return;
+  uxLS.set(NC_K, { p: fxName(), n: "" });
+  ncOuvrir();
+}, 4000);
 
 /* ---------- avatars (SVG, tête et épaules, animés) ---------- */
 const FX_SKIN = [
@@ -6257,6 +6382,16 @@ function fxNavigate(e) {
   } catch (x) {}
   return "render";
 }
+let fxDepth = 0;
+/* une page qui en ouvre une autre ne compte pas comme une sortie de quiz */
+function fxIn(o, self, args) {
+  fxDepth++;
+  try {
+    return o.apply(self, args);
+  } finally {
+    fxDepth--;
+  }
+}
 function fxWrap(n, t) {
   const o = window[n];
   if (typeof o !== "function") return;
@@ -6266,12 +6401,25 @@ function fxWrap(n, t) {
       fxLiveQ = t === "q";
       return o.apply(this, args);
     }
+    /* un quiz est en cours : on demande avant de le quitter */
+    if (fxLiveQ && !fxDepth && !fxForce && a.querySelector("#f")) {
+      if (document.getElementById("fx-quit")) return;
+      fxQuitAsk(typeof examActive !== "undefined" && examActive, () => {}, () => {
+        const id = draftId(), e = fxStack[fxPos];
+        fxStopExam();
+        fxLiveQ = false;
+        /* retour arrière : on retrouve le quiz là où il en était */
+        if (e && e.t === "q" && draftRead(id)) { e.n = "draftResume"; e.a = [id]; }
+        window[n].apply(window, args);
+      });
+      return;
+    }
     const same = FX_SETUP.includes(n) && fxStack[fxPos] && fxStack[fxPos].n === n,
       y = scrollY,
       r = fxNavigate({ n, a: args, t });
     if (r === "wait") return;
     fxLiveQ = t === "q";
-    const v = o.apply(this, args);
+    const v = fxIn(o, this, args);
     if (same) window.scrollTo(0, y);
     return v;
   };
@@ -6296,7 +6444,7 @@ function fxStopExam() {
 function fxQuitAsk(isExam, stay, leave) {
   fxModal(
     "fx-quit",
-    `<h2>${isExam ? "Quitter le sujet ?" : "Quitter le quiz ?"}</h2><p>${isExam ? "Ta tentative sera arrêtée." : "Ta composition en cours est gardée : tu pourras la reprendre depuis l'accueil."}</p><button class="b" id="fx-stay">Rester</button><button class="b g" id="fx-leave">Quitter</button>`,
+    `<h2>${isExam ? "Quitter le sujet ?" : "Quitter le quiz ?"}</h2><p>${typeof ultLive !== "undefined" && ultLive ? fxQuitTxt() : draftQuitTxt()}</p><button class="b" id="fx-stay">Rester</button><button class="b g" id="fx-leave">Quitter</button>`,
   );
   document.getElementById("fx-stay").onclick = () => {
     fxModalClose("fx-quit");
@@ -6500,7 +6648,7 @@ function fxSetMix(v) {
   fxSettings();
 }
 /* partager le lien de l'application */
-const FX_VER = "2027.01.28";
+const FX_VER = "2027.01.30";
 const FX_URL = "https://le450.github.io/quiz-de-26/",
   FX_SHTXT =
     "Je révise le D.E infirmier avec MON D.E : plus de 3 000 questions corrigées et expliquées, gratuit. Essaie toi aussi :";
@@ -6547,6 +6695,7 @@ function fxSettings() {
   const st = fxIsInst();
   a.innerHTML =
     `<div class="fx-prof">${fxProf ? fxAvatar(fxProf.av, 72) : ""}<div><b>${fxProf ? fxEsc(fxProf.name) : ""}</b><button class="lnk" onclick="fxProfileEdit()">Modifier mon profil</button></div></div>` +
+    (ncApk() ? "" : `<button type="button" class="tile row nc-r" style="width:100%;margin-top:10px" onclick="ncOuvrir()"><span class="e">${fxIc('<path d="M20 21a8 8 0 0 0-16 0"/><circle cx="12" cy="8" r="5"/>')}</span><span><b>Comment on t'appelle</b><small>${fxEsc(fxCourt() || "Pas encore choisi")}</small></span></button>`) +
     `<div class="sec">Apparence</div><div class="card"><b>Thème</b>${fxSegHTML(
       [
         ["system", "Auto"],
@@ -6727,7 +6876,7 @@ function fxHomeRework() {
   else a.insertAdjacentHTML("afterbegin", today);
   a.insertAdjacentHTML(
     "afterbegin",
-    `<div class="fx-hello"><h2>Bonjour ${fxEsc(fxName() || "")} 👋</h2></div>`,
+    `<div class="fx-hello"><h2>Bonjour${fxCourt() ? " " + fxEsc(fxCourt()) : ""} 👋</h2></div>`,
   );
 }
 
@@ -6830,6 +6979,23 @@ examResults = function () {
   _resNav();
 };
 
+/* deux appuis rapides sur « Valider », « Passer » ou « Question suivante » : le second est ignoré */
+let fxTapAt = 0;
+document.addEventListener(
+  "click",
+  (e) => {
+    const b = e.target && e.target.closest && e.target.closest("#a button:not(.o)");
+    if (!b) return;
+    if (performance.now() - fxTapAt < 400) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      return;
+    }
+    if (b.id === "v" || b.id === "p" || b.id === "n") fxTapAt = performance.now();
+  },
+  true,
+);
+
 /* ---------- démarrage ---------- */
 FX_PAGES.forEach((n) => fxWrap(n, "p"));
 FX_QUIZ.forEach((n) => fxWrap(n, "q"));
@@ -6851,7 +7017,8 @@ function fxHomeV2() {
   if (grid) FX_GRID = grid.outerHTML;
   const nA = grid ? grid.querySelectorAll(".tile").length : 0,
     nJ = typeof RN26 === "object" ? Object.keys(RN26).length : 0,
-    nE = typeof fxErr === "object" ? Object.keys(fxErr).length : 0,
+    sI = srInfo(),
+    nE = sI.now.length,
     nV = typeof fxSeenS === "object" ? fxSeenS.size : 0,
     nD = typeof uxDayCount === "function" ? uxDayCount() : 0;
   const ic = (x) => `<span class="e">${x.replace('class="icon"', 'class="icon icon-lg"')}</span>`,
@@ -6864,7 +7031,7 @@ function fxHomeV2() {
   [...a.querySelectorAll(":scope>.sec")].forEach((x) => known.add(x));
   let dr = null;
   try {
-    dr = draftRead();
+    dr = draftRead("s");
   } catch (e) {}
   const ds = !!(dr && dr.t === "Séance du jour" && Array.isArray(dr.q) && dr.i < dr.q.length);
   const extra = [...a.children].filter(
@@ -6874,7 +7041,7 @@ function fxHomeV2() {
   h.innerHTML =
     `<div class="fx-s1"></div>` +
     `<div class="fx-lbl">S'entraîner et réviser</div><div class="fx-sj">${til("ent()", "c1 fx-t-ent", SVG_ICONS.cards, "Sujets d'entraînement", "Exercice sur mesure")}${til("revisionHub()", "c3 fx-t-cours", SVG_ICONS.book, "Fiches de cours", "Résumés par chapitre")}</div>` +
-    `<div class="fx-lbl">Mes progrès</div><div class="card fx-pr"><div class="fx-kpis">${kpi("fxStatsPage()", nf(nV), "questions vues")}${kpi("fxSRPage()", nf(nE), "à revoir", nE ? "warn" : "")}${kpi("fxStatsPage()", nD, nD > 1 ? "jours d'affilée" : "jour d'affilée")}</div><button class="b g fx-rev" onclick="fxSRPage()">${fxIc('<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>')}${nE ? "Revoir mes erreurs" : "Aucune erreur à revoir"}</button></div>` +
+    `<div class="fx-lbl">Mes progrès</div><div class="card fx-pr"><div class="fx-kpis">${kpi("fxStatsPage()", nf(nV), "questions vues")}${kpi("fxSRPage()", nf(nE), "à revoir aujourd'hui" + (!nE && sI.d1 ? "<br>" + nf(sI.d1) + " demain" : ""), nE ? "warn" : "")}${kpi("fxStatsPage()", nD, nD > 1 ? "jours d'affilée" : "jour d'affilée")}</div><button class="b g fx-rev" onclick="fxSRPage()">${fxIc('<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>')}${sI.n ? "Voir mes erreurs" : "Aucune erreur à revoir"}</button></div>` +
     `<button class="fx-shc" onclick="fxShareApp('accueil')"><span class="fx-shi">${fxIc('<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.6" y1="13.5" x2="15.4" y2="17.5"/><line x1="15.4" y1="6.5" x2="8.6" y2="10.5"/>')}</span><span><b>Révise avec tes amis</b><small>Partage le lien de MON D.E</small></span><span class="fx-sha">Partager</span></button>` +
     `<button class="fx-more" onclick="fxDrawer()">${fxIc('<line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/>')}Tous les outils : cas cliniques, fiches…</button>`;
   const frag = document.createDocumentFragment();
@@ -6902,7 +7069,7 @@ function fxHomeV2() {
       fin = done >= tot;
     today.insertAdjacentHTML(
       "afterbegin",
-      `<div class="fx-hero"><div class="fx-ring" style="--p:${pc}"><b>${done}</b><small>/ ${tot}</small></div><div class="fx-ht"><small>Aujourd'hui</small><b>Séance du jour</b><span>${ds ? "Reprends à la question " + (dr.i + 1) + " sur " + dr.q.length + "." : fin ? "Bravo, objectif du jour atteint ! Tu peux en refaire une." : done ? "Encore " + (tot - done) + " questions pour ton objectif du jour." : tot + " questions choisies pour toi."}</span></div><button class="fx-go" onclick="${ds ? "draftResume()" : "fxSession()"}">${ds ? "Reprendre" : fin ? "Encore" : done ? "Continuer" : "Commencer"}</button></div>`,
+      `<div class="fx-hero"><div class="fx-ring" style="--p:${pc}"><b>${done}</b><small>/ ${tot}</small></div><div class="fx-ht"><small>Aujourd'hui</small><b>Séance du jour</b><span>${ds ? "Reprends à la question " + (dr.i + 1) + " sur " + dr.q.length + "." : fin ? "Bravo, objectif du jour atteint ! Tu peux en refaire une." : done ? "Encore " + (tot - done) + " questions pour ton objectif du jour." : tot + " questions choisies pour toi."}</span></div><button class="fx-go" onclick="${ds ? "draftResume('s')" : "fxSession()"}">${ds ? "Reprendre" : fin ? "Encore" : done ? "Continuer" : "Commencer"}</button></div>`,
     );
   } else s1.remove();
   if (rnp) {
@@ -7067,8 +7234,154 @@ function sbMsg(t, ok) {
 }
 function fxObj() {
   const o = {};
-  FX_KEYS.forEach((k) => { try { const v = localStorage.getItem(k); if (v !== null) o[k] = v; } catch (e) {} });
+  syKeys().concat("quiz_profile_v1", "quiz_theme_v1").forEach((k) => { try { const v = localStorage.getItem(k); if (v !== null) o[k] = v; } catch (e) {} });
   return o;
+}
+/* ===== Synchronisation : on lit le compte, on fusionne avec l'appareil, puis on envoie. Rien n'est écrasé. ===== */
+const SY_B = "monde_sync_base_v1", SY_P = "monde_sync_pend_v1", SY_SET = ["quiz_badges_v1", "quiz_news_v1", "quiz_seen_v1"], SY_GM = /^mon_gm_/;
+const syLS = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+const syKeys = (o) => {
+  const l = FX_KEYS.filter((k) => k !== "quiz_profile_v1" && k !== "quiz_theme_v1");
+  try { Object.keys(localStorage).concat(Object.keys(o || {})).forEach((k) => SY_GM.test(k) && !l.includes(k) && l.push(k)); } catch (e) {}
+  return l;
+};
+const syIs = (k) => SY_GM.test(k) || (FX_KEYS.includes(k) && k !== "quiz_profile_v1" && k !== "quiz_theme_v1");
+const syEq = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+const syObj = (x) => !!x && typeof x === "object" && !Array.isArray(x);
+/* départ connu ? undefined = inconnu, null = rien encore */
+const syZ = (z, f) => (z === undefined ? undefined : z === null ? 0 : +z[f] || 0);
+/* nombre : ce que chaque appareil a ajouté depuis la dernière synchronisation ; ne baisse jamais */
+const syNum = (b, l, s) => Math.max(+l || 0, +s || 0, b === undefined ? 0 : (+s || 0) + (+l || 0) - (+b || 0));
+/* objet, entrée par entrée ; keep = une entrée ne disparaît jamais */
+function syMap(b, l, s, f, keep) {
+  const o = {}, B0 = syObj(b) ? b : null, L0 = syObj(l) ? l : {}, S0 = syObj(s) ? s : {};
+  new Set([...Object.keys(S0), ...Object.keys(L0)]).forEach((k) => {
+    const x = L0[k], y = S0[k], z = B0 ? B0[k] : undefined;
+    let r;
+    if (syEq(x, y)) r = x;
+    else if (B0 && !keep && syEq(x, z)) r = y;
+    else if (B0 && !keep && syEq(y, z)) r = x;
+    else r = x === undefined ? y : y === undefined ? x : f(B0 && z === undefined ? null : z, x, y, k);
+    if (r !== undefined) o[k] = r;
+  });
+  return o;
+}
+const sySet = (l, s) => [...new Set([...(Array.isArray(s) ? s : []), ...(Array.isArray(l) ? l : [])])];
+const syDay = (d, n) => { const x = new Date(d + "T12:00:00"); x.setDate(x.getDate() + n); return uxYmd(x); };
+function syStreak(l, s) {
+  if (!l || !l.lastDate) return s;
+  if (!s || !s.lastDate) return l;
+  const st = (x) => syDay(x.lastDate, 1 - Math.max(1, +x.count || 1)), hi = l.lastDate >= s.lastDate ? l : s, lo = hi === l ? s : l;
+  if (lo.lastDate < syDay(st(hi), -1)) return hi;
+  const d0 = st(hi) < st(lo) ? st(hi) : st(lo);
+  return { count: Math.round((new Date(hi.lastDate + "T12:00:00") - new Date(d0 + "T12:00:00")) / 864e5) + 1, lastDate: hi.lastDate };
+}
+/* révision espacée : l'état le plus récent gagne (date prévue moins l'intervalle = jour de la réponse) */
+const syAct = (e) => syDay(e[1], -([1, 3, 7][e[0]] || 1));
+const srPick = (b, l, s) => { const x = syAct(l), y = syAct(s); return x > y ? l : y > x ? s : l[0] <= s[0] ? l : s; };
+function syOne(k, b, l, s) {
+  const n = (z, x, y) => syNum(z, x, y);
+  if (SY_SET.includes(k)) return sySet(l, s);
+  if (k === "quiz_marks_v1") {
+    const B1 = Array.isArray(b) ? b : null, L1 = Array.isArray(l) ? l : [], S1 = Array.isArray(s) ? s : [];
+    return sySet(L1, S1).filter((x) => !(B1 && B1.includes(x) && !(L1.includes(x) && S1.includes(x))));
+  }
+  if (k === "quiz_errors_v1") return syMap(b, l, s, (z, x, y) => Math.max(+x || 1, +y || 1));
+  if (k === "quiz_sr_v1") {
+    const g = (o) => (o && syObj(o.q) ? o : { q: {}, d: ["", 0] }), B1 = b ? g(b) : null, L1 = g(l), S1 = g(s), d1 = L1.d || ["", 0], d2 = S1.d || ["", 0], d0 = B1 && B1.d;
+    return { q: syMap(B1 && B1.q, L1.q, S1.q, srPick), d: d1[0] === d2[0] ? [d1[0], syNum(B1 ? (d0 && d0[0] === d1[0] ? d0[1] : 0) : undefined, d1[1], d2[1])] : d1[0] > d2[0] ? d1 : d2, i: 1 };
+  }
+  if (k === "quiz_daily_v1") return syMap(b, l, s, n, true);
+  if (k === "quiz_stats_v1") return syMap(b, l, s, (z, x, y) => { if (z === undefined) return (+x[0] || 0) >= (+y[0] || 0) ? x : y; const t = syNum(syZ(z, 0), x[0], y[0]); return [t, Math.min(t, syNum(syZ(z, 1), x[1], y[1]))]; }, true);
+  if (k === "quiz_streak_v1") return syStreak(l, s);
+  if (k === "monde_progress_v1") return syMap(b, l, s, (z, x, y) => { const h = (x.d || 0) >= (y.d || 0) ? x : y; return Object.assign({}, h, { t: syNum(syZ(z, "t"), x.t, y.t), best: Math.max(+x.best, +y.best) }); }, true);
+  if (k === "quiz_defi_v1") return syMap(b, l, s, (z, x, y) => Object.assign({}, y, x, { s: y.s, n: y.n, k: syNum(syZ(z, "k"), x.k, y.k), b: Math.max(x.b || 0, y.b || 0) }), true);
+  if (k === "quiz_rnplan_v1") {
+    const o = Object.assign({}, s, l);
+    ["done", "on", "seen"].forEach((f) => (o[f] = syMap(null, l && l[f], s && s[f], (z, x, y) => (syObj(x) && syObj(y) ? Object.assign({}, y, x) : x))));
+    return o;
+  }
+  if (SY_GM.test(k)) {
+    const o = Object.assign({}, s, l), B1 = b || {}, bz = (f) => (b ? B1[f] || {} : undefined);
+    ["p", "a", "k", "sn", "t", "pf", "hi", "rec", "nu", "ea"].forEach((f) => (o[f] = syNum(b ? B1[f] || 0 : undefined, l[f], s[f])));
+    ["top", "dm"].forEach((f) => (o[f] = Math.max(+l[f] || 0, +s[f] || 0)));
+    ["d", "dk"].forEach((f) => (o[f] = syMap(bz(f), l[f], s[f], n, true)));
+    o.ss = Object.assign({}, s.ss, l.ss);
+    o.bd = sySet(l.bd, s.bd);
+    o.mt = syMap(bz("mt"), l.mt, s.mt, (z, x, y) => ({ a: syNum(syZ(z, "a"), x.a, y.a), k: syNum(syZ(z, "k"), x.k, y.k) }), true);
+    return o;
+  }
+  if (k === "quiz_ult_hist_v1" && Array.isArray(l) && Array.isArray(s)) return [...new Set([...l, ...s].map((x) => JSON.stringify(x)))].slice(0, 30).map((x) => JSON.parse(x));
+  /* réglages : la valeur changée ; sinon celle de cet appareil */
+  return b !== undefined && b !== null && syEq(l, b) ? s : l;
+}
+function syMerge(b, l, s) {
+  const o = {}, P = (v) => { try { return v === undefined || v === null ? undefined : JSON.parse(v); } catch (e) { return undefined; } };
+  Object.keys(Object.assign({}, l, s)).filter(syIs).forEach((k) => {
+    if (typeof s[k] !== "string" || P(s[k]) === undefined) { if (typeof l[k] === "string") o[k] = l[k]; return; }
+    if (typeof l[k] !== "string" || P(l[k]) === undefined || l[k] === s[k]) { o[k] = s[k]; return; }
+    try { o[k] = JSON.stringify(syOne(k, b ? P(b[k]) || {} : undefined, P(l[k]), P(s[k]))); } catch (e) { o[k] = l[k]; }
+  });
+  return o;
+}
+/* les données déjà chargées en mémoire suivent ce qui vient d'être écrit */
+function syMem() {
+  PG = uxLS.get(PK, {}) || {};
+  uxDay = uxLS.get("quiz_streak_v1", { count: 0, lastDate: "" });
+  uxBd = uxLS.get("quiz_badges_v1", []);
+  uxMk = uxLS.get("quiz_marks_v1", []);
+  fxErr = uxLS.get("quiz_errors_v1", {});
+  fxSeenS = new Set(uxLS.get("quiz_seen_v1", []));
+  fxDaily = uxLS.get("quiz_daily_v1", {});
+  fxSt = uxLS.get("quiz_stats_v1", {});
+  const r = uxLS.get("quiz_sr_v1", null);
+  if (r && r.q) fxSr = r;
+  if (window.gmReload) window.gmReload();
+}
+const syHash = (o) => { const t = Object.keys(o).filter(syIs).sort().map((k) => k + o[k]).join("|"); let h = 5381; for (let j = 0; j < t.length; j++) h = ((h << 5) + h + t.charCodeAt(j)) | 0; return t.length + ":" + (h >>> 0).toString(36); };
+const syBase = (uid, d) => { try { localStorage.setItem(SY_B, JSON.stringify({ u: uid, d })); return true; } catch (e) { try { localStorage.removeItem(SY_B); } catch (x) {} return false; } };
+const syWait = (p) => Promise.race([p, new Promise((r) => setTimeout(() => r({ ok: false, status: 0, j: null }), 20000))]);
+const syPick = (o) => { const r = {}; Object.keys(o || {}).forEach((k) => { if (syIs(k) && typeof o[k] === "string") r[k] = o[k]; }); return r; };
+/* vrai si les données de l'appareil appartiennent bien au compte connecté */
+const syOwn = (uid) => { const o = syLS("monde_uid_v1"), s = sbSess(); return !!s && s.uid === uid && !syLS("monde_sw_v1") && (!o || o === uid); };
+let syBusy = null, syNew = false;
+async function syRun() {
+  const s = sbSess();
+  if (!s || !s.uid || !syOwn(s.uid)) return { ok: false, status: 0 };
+  const t = await syWait(sbTok());
+  if (typeof t !== "string" || !t) return { ok: false, status: 0 };
+  const r = await syWait(sbFetch("/rest/v1/progress?select=data,updated_at&user_id=eq." + encodeURIComponent(s.uid), {}, t));
+  /* lecture impossible : on n'envoie rien, on réessaiera */
+  if (!r.ok || !Array.isArray(r.j)) return { ok: false, status: r.status, j: r.j };
+  if (!syOwn(s.uid)) return { ok: false, status: 0 };
+  const raw = (r.j[0] && r.j[0].data) || {}, srv = syPick(raw);
+  let base = null;
+  /* sans la marque « _sync », la dernière écriture vient d'une ancienne version : on additionne sans rien retirer */
+  if (raw._sync) {
+    try { const p = JSON.parse(syLS(SY_P) || "null"); if (p && p.u === s.uid && p.h === syHash(srv)) base = srv; } catch (e) {}
+    if (!base) try { const b = JSON.parse(syLS(SY_B) || "null"); if (b && b.u === s.uid) base = b.d; } catch (e) {}
+  }
+  const loc = syPick(fxObj()), m = syMerge(base, loc, srv);
+  let wrote = true, ch = false;
+  Object.keys(m).forEach((k) => { if (m[k] !== loc[k]) { try { localStorage.setItem(k, m[k]); ch = true; } catch (e) { wrote = false; } } });
+  if (ch) { syMem(); syNew = true; }
+  if (wrote) syBase(s.uid, srv); else try { localStorage.removeItem(SY_B); } catch (e) {}
+  try { localStorage.setItem("monde_uid_v1", s.uid); } catch (e) {}
+  if (raw._sync && syHash(m) === syHash(srv)) return { ok: true, status: 200 };
+  const h = syHash(m);
+  try { localStorage.setItem(SY_P, JSON.stringify({ u: s.uid, h })); } catch (e) {}
+  const w = await syWait(sbFetch("/rest/v1/progress?on_conflict=user_id", {
+    method: "POST",
+    headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+    body: JSON.stringify([{ user_id: s.uid, data: Object.assign(fxObj(), m, { _sync: "2" }), updated_at: new Date().toISOString() }]),
+  }, t));
+  if (w.ok && wrote && syOwn(s.uid)) syBase(s.uid, m);
+  return w;
+}
+function fxSync() {
+  if (syBusy) return syBusy;
+  syBusy = syRun().catch(() => ({ ok: false, status: 0 })).then((r) => { syBusy = null; return r; });
+  return syBusy;
 }
 let sbArm = false;
 function sbAccount() {
@@ -7076,7 +7389,7 @@ function sbAccount() {
   const s = sbSess();
   a.innerHTML = s
     ? `<div class="hero"><div class="tag">Compte</div><h1>Mon compte</h1><div>Connecté : <b>${fxEsc(s.email || "")}</b></div></div>` +
-      `<div class="card"><b>Progression en ligne</b><div class="sub" style="margin:4px 0 10px">Envoie ta progression sur ton compte, puis récupère-la sur un autre téléphone.</div><button class="b" onclick="sbUp()">Envoyer ma progression</button> <button class="b g" id="sb-dn" onclick="sbDown()">Récupérer ma progression</button></div>` +
+      `<div class="card"><b>Progression en ligne</b><div class="sub" style="margin:4px 0 10px">Ta progression s'enregistre toute seule sur ton compte et se retrouve sur tous tes appareils. Tu peux aussi le faire maintenant.</div><button class="b" onclick="sbUp()">Synchroniser maintenant</button></div>` +
       `<div id="sb-msg" class="sub" role="status"></div><p><button class="b g" onclick="nvLogout()">Se déconnecter</button> <button class="b g" onclick="menu()">← Retour</button></p>`
     : `<div class="hero"><div class="tag">Compte</div><h1>Connecte-toi</h1><div>Avec ton compte, tu retrouves ta progression sur un autre téléphone.</div></div>` +
       `<div class="card"><input id="sb-em" type="email" autocomplete="email" placeholder="Ton e-mail" style="width:100%;margin-bottom:8px"><div class="pw-w" style="margin-bottom:10px"><input id="sb-pw" type="password" autocomplete="current-password" placeholder="Mot de passe (6 caractères minimum)" style="width:100%"><button type="button" class="pw-eye" aria-label="Afficher le mot de passe" onclick="pwEye('sb-pw')">${window.PW_CLOSED}</button></div><button class="b" onclick="sbIn()">Se connecter</button> <button class="b g" onclick="sbUpAcc()">Créer un compte</button></div>` +
@@ -7106,36 +7419,10 @@ async function sbUpAcc() {
   else sbMsg("Compte créé. Vérifie ta boîte e-mail pour confirmer, puis connecte-toi. Regarde aussi dans tes spams (expéditeur : MON D.E).", true);
 }
 async function sbUp() {
-  sbMsg("Envoi…", true);
-  const t = await sbTok(), s = sbSess();
-  if (!t || !s) { sbAccount(); return sbMsg("Session expirée. Reconnecte-toi.", false); }
-  const r = await sbFetch("/rest/v1/progress?on_conflict=user_id", {
-    method: "POST",
-    headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
-    body: JSON.stringify([{ user_id: s.uid, data: fxObj(), updated_at: new Date().toISOString() }]),
-  }, t);
-  if (r.ok) { gaTrack("compte_envoi"); sbMsg("Progression envoyée sur ton compte.", true); } else sbMsg(sbErr(r), false);
-}
-async function sbDown() {
-  const s = sbSess();
-  if (!s) return;
-  if (!sbArm) {
-    sbArm = true;
-    document.getElementById("sb-dn").textContent = "Confirmer : remplacer ma progression";
-    return sbMsg("Cela remplace la progression de cet appareil par celle du compte.", false);
-  }
-  sbMsg("Récupération…", true);
-  const t = await sbTok();
-  if (!t) { sbAccount(); return sbMsg("Session expirée. Reconnecte-toi.", false); }
-  const r = await sbFetch("/rest/v1/progress?select=data,updated_at&user_id=eq." + encodeURIComponent(s.uid), {}, t);
-  if (!r.ok) return sbMsg(sbErr(r), false);
-  if (!r.j || !r.j.length) { sbArm = false; return sbMsg("Aucune progression sur ce compte. Envoie-la d'abord depuis l'autre téléphone.", false); }
-  const o = r.j[0].data || {};
-  try { Object.keys(o).forEach((k) => { if (FX_KEYS.includes(k) && typeof o[k] === "string") localStorage.setItem(k, o[k]); }); }
-  catch (e) { return sbMsg("Impossible d'écrire sur cet appareil.", false); }
-  gaTrack("compte_recuperation");
-  sbMsg("Progression récupérée. Redémarrage…", true);
-  setTimeout(() => location.reload(), 700);
+  sbMsg("Synchronisation…", true);
+  const r = await fxSync();
+  if (!sbSess()) { sbAccount(); return sbMsg("Session expirée. Reconnecte-toi.", false); }
+  if (r.ok) { gaTrack("compte_envoi"); sbMsg("C'est à jour sur ton compte et sur cet appareil.", true); } else sbMsg(sbErr(r), false);
 }
 function sbOut() {
   sbSave(null);
@@ -7159,8 +7446,9 @@ fxPickerPaint = function () {
   if (x) x.style.display = fxDraft.photo ? "" : "none";
 };
 const _fxAv2 = fxAvatar;
+const phOk = (p) => (typeof p === "string" && /^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(p) ? p : "");
 fxAvatar = function (av, size) {
-  if (av && av.photo)
+  if (av && phOk(av.photo))
     return `<span class="av" style="width:${size}px;height:${size}px;background:#ddd"><img src="${av.photo}" alt="" width="${size}" height="${size}" style="width:100%;height:100%;object-fit:cover;display:block"></span>`;
   return _fxAv2(av, size);
 };
@@ -7905,6 +8193,9 @@ function mnPick(js, mat, n, seedStr, yi) {
   return out;
 }
 const mnPoolN = () => mnUnits([...mnJ], mnM, mnY).reduce((n, x) => n + x.m.length, 0);
+/* dernière lettre du code : la filière, car les matières ne sont pas les mêmes (IDE, SFM, AS, TBM) */
+const MN_FIL = { E: "IDE", F: "SFM", A: "AS", T: "TBM" };
+const mnFl = () => { let f = "IDE"; try { f = fxFilNow(); } catch (e) {} return Object.keys(MN_FIL).find((k) => MN_FIL[k] === f) || "E"; };
 /* code : 8 caractères + 1 de contrôle ; deux années : 10 + 1, car les journées de chaque année sont choisies à part */
 const mnCk = (b) => (b.split("").reduce((t, ch) => t + parseInt(ch, 36), 0) % 36).toString(36).toUpperCase();
 const mnBit = (j) => Math.pow(2, +j.split("_")[0].slice(1) - 1 + (j.endsWith("_25") ? 10 : 0));
@@ -7932,6 +8223,13 @@ function mnDec(raw) {
   const c = String(raw || "")
     .toUpperCase()
     .replace(/[^A-Z0-9]/g, "");
+  /* anciens codes (9 ou 11 caractères) : encore acceptés jusqu'à leur expiration */
+  if ((c.length === 10 || c.length === 12) && MN_FIL[c.slice(-1)]) {
+    const f = c.slice(-1), d = mnDec(c.slice(0, -1));
+    if (d.err) return d;
+    if (f !== mnFl()) return { err: "Ce code est réservé à la filière " + MN_FIL[f] + ". Les questions ne sont pas les mêmes dans ta filière." };
+    return Object.assign(d, { code: c });
+  }
   if (c.length === 11) {
     const b = c.slice(0, 10), bad = { err: "Code incorrect : vérifie les caractères." };
     if (mnCk(b) !== c[10]) return bad;
@@ -7955,7 +8253,7 @@ function mnDec(raw) {
       exp: new Date(Date.UTC(2026, 0, 1 + day + MN_DAYS)).toLocaleDateString("fr-FR", { day: "numeric", month: "long", timeZone: "UTC" }),
     };
   }
-  if (c.length !== 9) return { err: "Le code doit avoir 9 ou 11 caractères." };
+  if (c.length !== 9) return { err: "Le code doit avoir 10 ou 12 caractères." };
   const b = c.slice(0, 8);
   if (b.split("").reduce((s2, ch) => s2 + parseInt(ch, 36), 0) % 36 !== parseInt(c[8], 36))
     return { err: "Code incorrect : vérifie les caractères." };
@@ -8065,7 +8363,7 @@ function mnSetup() {
     pool = mnJ.size ? mnPoolN() : 0,
     ser = mnMode === "serie";
   a.innerHTML =
-    `<div class="hero"><div class="tag">${ser ? "👥 Série commune" : "🎯 Mon mélange"} · ${mnYL(mnY)}</div><h1>${ser ? "Crée la série" : "Compose ton mélange"}</h1><div>${ser ? "Tu obtiens un code à partager : tout le monde aura les mêmes questions." : "Les questions sont tirées au hasard dans les journées choisies."}</div></div><div class="sec">Journées</div>${mnY === 2 ? `<div class="sub" style="margin:0 0 10px">J1_25 : journée 1 de 2025. J1_26 : journée 1 de 2026.</div>` : ""}<div class="mn-days${mnY === 2 ? " mn-d2" : ""}">` +
+    `<div class="hero"><div class="tag">${ser ? "👥 Série commune" : "🎯 Mon mélange"} · ${mnYL(mnY)}</div><h1>${ser ? "Crée la série" : "Compose ton mélange"}</h1><div>${ser ? "Tu obtiens un code à partager : tous ceux de ta filière auront les mêmes questions." : "Les questions sont tirées au hasard dans les journées choisies."}</div></div><div class="sec">Journées</div>${mnY === 2 ? `<div class="sub" style="margin:0 0 10px">J1_25 : journée 1 de 2025. J1_26 : journée 1 de 2026.</div>` : ""}<div class="mn-days${mnY === 2 ? " mn-d2" : ""}">` +
     js
       .map(
         (j) =>
@@ -8095,7 +8393,7 @@ function mnMixGo() {
   fxPlay(l, "Mélange national " + mnYL(mnY) + " · " + l.length + " questions", mnMixGo);
 }
 function mnSerie() {
-  a.innerHTML = `<div class="hero"><div class="tag">👥 Série commune</div><h1>Mêmes questions pour tous</h1><div>Un code valable ${MN_DAYS} jours donne la même série à tous ceux qui l'entrent. Le classement se met à jour avec les scores envoyés.</div></div><div class="list"><button class="tile row" onclick="mnMode='serie';mnYear()"><span class="e">➕</span><span><b>Créer une série</b><small>Tu choisis, tu obtiens un code à partager</small></span></button></div><div class="sec">J'ai un code</div><input id="mn-code" class="search-box" style="padding-left:14px;text-transform:uppercase;letter-spacing:2px" maxlength="14" placeholder="Code" autocomplete="off" autocapitalize="characters"><div id="mn-err" class="sub" role="alert" style="color:#d33"></div><p><button class="b" onclick="mnJoin()">Rejoindre</button><button class="b g" onclick="mnHome()">← Retour</button></p>`;
+  a.innerHTML = `<div class="hero"><div class="tag">👥 Série commune</div><h1>Mêmes questions pour tous</h1><div>Un code valable ${MN_DAYS} jours donne la même série à tous ceux de ta filière qui l'entrent. Le classement se met à jour avec les scores envoyés.</div></div><div class="list"><button class="tile row" onclick="mnMode='serie';mnYear()"><span class="e">➕</span><span><b>Créer une série</b><small>Tu choisis, tu obtiens un code à partager</small></span></button></div><div class="sec">J'ai un code</div><input id="mn-code" class="search-box" style="padding-left:14px;text-transform:uppercase;letter-spacing:2px" maxlength="16" placeholder="Code" autocomplete="off" autocapitalize="characters"><div id="mn-err" class="sub" role="alert" style="color:#d33"></div><p><button class="b" onclick="mnJoin()">Rejoindre</button><button class="b g" onclick="mnHome()">← Retour</button></p>`;
 }
 function mnJoin() {
   const v = document.getElementById("mn-code").value,
@@ -8109,7 +8407,7 @@ function mnJoin() {
 }
 function mnCreate() {
   if (!mnJ.size) return;
-  mnCode = mnEnc([...mnJ], mnM, mnN, mnY);
+  mnCode = mnEnc([...mnJ], mnM, mnN, mnY) + mnFl();
   const d = mnDec(mnCode);
   if (d.err) return;
   mnSaveCode(d);
@@ -8122,7 +8420,7 @@ function mnShareTxt(d) {
     mnYL(d.yi) +
     " · " +
     d.n +
-    " questions\nCode : " +
+    " questions · filière " + MN_FIL[mnFl()] + "\nCode : " +
     mnFmt(d.code) +
     "\nValable jusqu'au " +
     d.exp +
@@ -8146,7 +8444,7 @@ function mnReady(created) {
   if (!mnList(d).length) return mnVide("mnSerie()");
   const n = mnList(d).length,
     sent = uxLS.get("mn_sent", {})[d.code];
-  a.innerHTML = `<div class="hero"><div class="tag">👥 Série commune</div><h1>${created === true ? "Série créée" : "Série prête"}</h1><div>${mnYL(d.yi)} · ${n} questions · ${d.mat === "Toutes" ? "toutes matières" : d.mat} · ${d.js.map(mnJL).join(", ")}</div></div><div class="card" style="text-align:center"><div class="sub">Code de la série</div><div class="big" style="letter-spacing:2px">${mnFmt(d.code)}</div><div class="sub">Valable jusqu'au ${d.exp}</div></div>${sent ? `<div class="sub">Ton score est déjà dans le classement : ${sent.s} / ${sent.n}.</div>` : ""}<p><button class="b" onclick="mnPlay()">${sent ? "Rejouer sans classement" : "Commencer"}</button><button class="b" onclick="mnWa()">Partager le code sur WhatsApp</button><button class="b g" onclick="mnRank()">Voir le classement</button><button class="b g" onclick="mnHome()">← Retour</button></p>`;
+  a.innerHTML = `<div class="hero"><div class="tag">👥 Série commune</div><h1>${created === true ? "Série créée" : "Série prête"}</h1><div>${mnYL(d.yi)} · ${n} questions · ${d.mat === "Toutes" ? "toutes matières" : d.mat} · ${d.js.map(mnJL).join(", ")}</div></div><div class="card" style="text-align:center"><div class="sub">Code de la série</div><div class="big" style="letter-spacing:1px;font-size:32px;white-space:nowrap">${mnFmt(d.code)}</div><div class="sub">Valable jusqu'au ${d.exp}</div></div>${sent ? `<div class="sub">Ton score est déjà dans le classement : ${sent.s} / ${sent.n}.</div>` : ""}<p><button class="b" onclick="mnPlay()">${sent ? "Rejouer sans classement" : "Commencer"}</button><button class="b" onclick="mnWa()">Partager le code sur WhatsApp</button><button class="b g" onclick="mnRank()">Voir le classement</button><button class="b g" onclick="mnHome()">← Retour</button></p>`;
 }
 function mnPlay() {
   const d = mnDec(mnCode);
@@ -8351,7 +8649,7 @@ function fxAsk(t, m, ok, cb) {
 function fxQuitTxt() {
   return typeof ultLive !== "undefined" && ultLive
     ? "Le chrono continue de tourner : tu pourras reprendre l'examen depuis Révision ultime tant que le temps n'est pas écoulé."
-    : "Ta tentative sera arrêtée.";
+    : draftQuitTxt();
 }
 const ULT_OPEN = new Date(2026, 11, 10, 18, 0, 0).getTime();
 const ultLocked = () => {
@@ -9106,6 +9404,7 @@ function exoStart() {
     exoEnd = Date.now() + exoMin * 60000;
     exoTimer = setInterval(exoTick, 1000);
     exoTick();
+    draftSave();
   }
 }
 function exoTick() {
@@ -9119,7 +9418,14 @@ function exoTick() {
     c = document.getElementById("exo-clock");
   }
   c.textContent = "Temps restant : " + String(Math.floor(left / 60)).padStart(2, "0") + ":" + String(left % 60).padStart(2, "0");
-  if (!left) { clearInterval(exoTimer); exoTimer = null; end(); }
+  if (!left) {
+    clearInterval(exoTimer);
+    exoTimer = null;
+    /* une réponse cochée mais pas encore validée compte ; le reste va dans « Revoir mes erreurs » */
+    if (a.querySelector("#v") && sel && sel.size) check(false);
+    for (let j = a.querySelector("#v") ? i : i + 1; j < Qs.length; j++) W.push([j, "", true]);
+    end();
+  }
 }
 const _fxIdxEXO = fxIdx;
 fxIdx = function () {
@@ -10486,9 +10792,10 @@ end = function () {
         examActive = false;
         if (examTimer) clearInterval(examTimer);
         examTimer = null;
+        fxLiveQ = false;
         menu();
       });
-        } else menu();
+        } else { fxLiveQ = false; menu(); }
       }),
     );
     tl.style.setProperty("--n", tl.children.length);
@@ -10805,6 +11112,7 @@ fxFilApplyM();
     if (!G || G._k !== gk()) { G = Object.assign(blank(), uxLS.get(gk(), null) || {}); G._k = gk(); }
     return G;
   }
+  window.gmReload = () => { G = null; };
   const save = () => { const g = S(), c = Object.assign({}, g); delete c._k; uxLS.set(gk(), c); };
   const today = () => uxYmd(new Date());
   function stk() {
@@ -10873,7 +11181,7 @@ fxFilApplyM();
   const ring = (v, c) => { const r = 24, C = 2 * Math.PI * r, f = Math.min(1, v / 100); return `<svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="${r}" fill="none" stroke="rgba(128,128,128,.25)" stroke-width="7"/><circle cx="32" cy="32" r="${r}" fill="none" stroke="${c}" stroke-width="7" stroke-linecap="round" stroke-dasharray="${(C * f).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 32 32)"/><text x="32" y="37" text-anchor="middle" font-size="13" font-weight="700" fill="currentColor">${v}%</text></svg>`; };
   function homeCard() {
     const g = S(), li = lvOf(g.p), l = LV[li], nx = LV[li + 1], pc = nx ? Math.max(0, Math.min(100, Math.round(((g.p - l[1]) / (nx[1] - l[1])) * 100))) : 100;
-    return `<div class="card gm-home" role="button" tabindex="0" aria-label="Voir mes récompenses"><div class="gm-r">${ring(pc, l[2])}<div class="gm-t"><b>${fxEsc(fxName() || "")} · <span style="color:${l[2]}">${l[0]}</span></b><div class="sub">${g.p} pts${nx ? " · encore " + (nx[1] - g.p) + " pour " + nx[0] : ""}</div></div></div></div>`;
+    return `<div class="card gm-home" role="button" tabindex="0" aria-label="Voir mes récompenses"><div class="gm-r">${ring(pc, l[2])}<div class="gm-t"><b>${fxCourt() ? fxEsc(fxCourt()) + " · " : ""}<span style="color:${l[2]}">${l[0]}</span></b><div class="sub">${g.p} pts${nx ? " · encore " + (nx[1] - g.p) + " pour " + nx[0] : ""}</div></div></div></div>`;
   }
   function badgesPage() {
     const g = S(), li = lvOf(g.p), l = LV[li], nx = LV[li + 1], b = bil();
@@ -11371,7 +11679,7 @@ fxFilApplyM();
       if (fxProf && fxProf.fil && fxProf.niv) return finish(false);
       st.name = fxProf.name || "";
       st.av = Object.assign({ g: "f", m: 0, s: 3 }, fxProf.av || {});
-      st.photo = st.av.photo || "";
+      st.photo = phOk(st.av.photo);
     }
     profile();
   };
@@ -11468,44 +11776,64 @@ fxFilApplyM();
     if (fxProf) {
       st.name = fxProf.name || "";
       st.av = Object.assign({ g: "f", m: 0, s: 3 }, fxProf.av || {});
-      st.photo = st.av.photo || "";
+      st.photo = phOk(st.av.photo);
       st.fil = String(fxProf.fil || "").replace(/^(AXI\/AXO|ASI\/ASO)$/, "AS");
     }
     if (!st.name) return profile();
     level();
   };
   fxAnnounce = fxWizard;
-  const _dk = () => FX_KEYS.filter((k) => k !== "quiz_profile_v1" && k !== "quiz_theme_v1");
   const _hasData = () => { try { return ["quiz_streak_v1", "quiz_badges_v1", "quiz_marks_v1", "quiz_errors_v1"].some((k) => localStorage.getItem(k) !== null); } catch (e) { return false; } };
   const _ss = sbSetSess;
   sbSetSess = function (j) {
-    const ok = _ss.apply(this, arguments);
+    const was = sbSess(), ok = _ss.apply(this, arguments);
     try {
       const id = ok && j && j.user && j.user.id;
       if (id) {
         const own = localStorage.getItem("monde_uid_v1");
-        if (!own && _hasData()) localStorage.setItem("monde_uid_v1", id);
+        if (!own && (_hasData() || (was && was.uid === id))) localStorage.setItem("monde_uid_v1", id);
         else if (own !== id) localStorage.setItem("monde_sw_v1", id);
+        else localStorage.removeItem("monde_sw_v1");
       }
     } catch (e) {}
     return ok;
   };
+  const wipeLocal = () => { syKeys().concat(SY_B, SY_P).forEach((k) => localStorage.removeItem(k)); };
+  /* récupération impossible : rien n'est effacé ni envoyé, l'étudiant réessaie */
+  function swRetry() {
+    const old = $("sw-r");
+    if (old) old.remove();
+    document.body.insertAdjacentHTML("beforeend", `<div id="sw-r" class="fx-modal" style="z-index:2147483200" role="dialog" aria-modal="true" aria-labelledby="sw-t"><div class="rn-box"><h2 id="sw-t">Ta progression n'est pas encore récupérée</h2><p>La connexion a été coupée. Ta progression est en sécurité sur ton compte : vérifie ton Internet puis réessaie.</p><button class="b" id="sw-ok">Réessayer</button><button class="b g" id="sw-no">Se déconnecter</button></div></div>`);
+    $("sw-ok").onclick = () => { $("sw-ok").disabled = true; $("sw-ok").textContent = "Récupération…"; sbLoadProfile().then((ok) => { if (!ok && $("sw-ok") && $("sw-ok").disabled) swRetry(); }); };
+    $("sw-no").onclick = () => sbOut();
+  }
   async function fxSwitch(uid, keepProfile) {
+    const never = () => new Promise(() => {}), stop = () => { swRetry(); return never(); };
+    /* 1. tout lire avant de toucher à l'appareil */
+    const t = await syWait(sbTok());
+    if (typeof t !== "string" || !t) { if (!sbSess()) { location.reload(); return never(); } return stop(); }
+    if (!keepProfile) {
+      const p = await syWait(sbFetch("/rest/v1/profiles?select=display_name,filiere&id=eq." + encodeURIComponent(uid), {}, t));
+      if (!p.ok || !Array.isArray(p.j)) return stop();
+      if (p.j.length && p.j[0].display_name && p.j[0].filiere && !(keepProfile = await _lp())) return stop();
+    }
+    const r = await syWait(sbFetch("/rest/v1/progress?select=data&user_id=eq." + encodeURIComponent(uid), {}, t));
+    if (!r.ok || !Array.isArray(r.j)) return stop();
+    const s = sbSess();
+    if (!s || s.uid !== uid) return never();
+    /* 2. seulement maintenant, remplacer les données de l'ancien compte */
+    const o = syPick((r.j[0] && r.j[0].data) || {});
     try {
-      _dk().forEach((k) => localStorage.removeItem(k));
+      wipeLocal();
       if (!keepProfile) localStorage.removeItem("quiz_profile_v1");
-      const t = await sbTok();
-      if (t) {
-        const r = await sbFetch("/rest/v1/progress?select=data&user_id=eq." + encodeURIComponent(uid), {}, t);
-        if (r.ok && r.j && r.j.length) {
-          const o = r.j[0].data || {};
-          Object.keys(o).forEach((k) => { if (_dk().includes(k) && typeof o[k] === "string") localStorage.setItem(k, o[k]); });
-        }
-      }
+      let all = true;
+      Object.keys(o).forEach((k) => { try { localStorage.setItem(k, o[k]); } catch (e) { all = false; } });
+      localStorage.setItem("monde_uid_v1", uid);
+      localStorage.removeItem("monde_sw_v1");
+      if (all) syBase(uid, o);
     } catch (e) {}
-    try { localStorage.setItem("monde_uid_v1", uid); localStorage.removeItem("monde_sw_v1"); } catch (e) {}
     location.reload();
-    return new Promise(() => {});
+    return never();
   }
   window.fxSwitchNew = () => { const s = sbSess(), w = localStorage.getItem("monde_sw_v1"); return s && w && w === s.uid ? fxSwitch(s.uid, false) : null; };
   const _lp = sbLoadProfile;
@@ -11518,21 +11846,23 @@ fxFilApplyM();
   const _to = (ms) => new Promise((r) => setTimeout(() => r(null), ms));
   sbOut = async function () {
     let saved = false;
-    try {
-      const s = sbSess(), t = await Promise.race([sbTok(), _to(4000)]);
-      if (s && t) {
-        const r = await Promise.race([sbFetch("/rest/v1/progress?on_conflict=user_id", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify([{ user_id: s.uid, data: fxObj(), updated_at: new Date().toISOString() }]) }, t), _to(6000)]);
-        saved = !!(r && r.ok);
-      }
+    const sw = syLS("monde_sw_v1");
+    if (!sw) try {
+      if (syBusy) await Promise.race([syBusy, _to(6000)]);
+      const r = await Promise.race([fxSync(), _to(10000)]);
+      saved = !!(r && r.ok);
     } catch (e) {}
     try {
       localStorage.removeItem("quiz_profile_v1");
-      if (saved) { _dk().forEach((k) => localStorage.removeItem(k)); localStorage.removeItem("monde_uid_v1"); }
+      localStorage.removeItem("monde_sw_v1");
+      if (saved) { wipeLocal(); localStorage.removeItem("monde_uid_v1"); }
     } catch (e) {}
     sbSave(null);
     location.reload();
   };
-  const go = () => { if (!ready()) fxWizard(); };
+  /* application fermée avant la fin de la récupération : on la termine à l'ouverture */
+  const swGo = () => { const s = sbSess(), w = syLS("monde_sw_v1"); if (s && w && w === s.uid) { swRetry(); if (navigator.onLine !== false) $("sw-ok").click(); return true; } return false; };
+  const go = () => { if (swGo()) return; if (!ready()) fxWizard(); };
   if (document.readyState === "complete") setTimeout(go, 0);
   else window.addEventListener("load", () => setTimeout(go, 0));
 })();
@@ -11672,24 +12002,18 @@ fxFilApplyM();
     fxIX = null;
   } catch (e) {}
 
-  /* Envoi automatique de la progression : à la fin de chaque quiz et quand on quitte l'appli après avoir révisé */
-  let dirty = false, busy = false, last = 0;
+  /* Synchronisation automatique : à l'ouverture, à la fin de chaque quiz, au retour d'Internet et quand on quitte ou rouvre l'appli */
+  let dirty = false, last = 0;
   const autoPush = async (force) => {
-    try {
-      const s = sbSess();
-      if (!s || !dirty || busy) return;
-      if (!force && Date.now() - last < 60000) return;
-      busy = true;
-      const t = await sbTok();
-      if (!t) return;
-      const r = await sbFetch("/rest/v1/progress?on_conflict=user_id", {
-        method: "POST",
-        headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
-        body: JSON.stringify([{ user_id: s.uid, data: fxObj(), updated_at: new Date().toISOString() }]),
-      }, t);
-      if (r && r.ok) { dirty = false; last = Date.now(); }
-    } catch (e) {} finally { busy = false; }
+    if (!sbSess() || (!dirty && !force) || (!force && Date.now() - last < 60000)) return;
+    dirty = false;
+    const r = await fxSync();
+    if (r && r.ok) last = Date.now(); else dirty = true;
+    /* du nouveau venu d'un autre appareil : l'accueil affiché se met à jour */
+    if (syNew && !fxLiveQ && !fxOv && a.querySelector(".fx-hello") && !document.querySelector(".fx-modal,#onb,#fx-tuto")) { syNew = false; const y = scrollY; menu(); window.scrollTo(0, y); }
   };
+  setTimeout(() => autoPush(true), 2500);
+  window.addEventListener("online", () => autoPush(true));
   const _end = window.end;
   window.end = function () {
     const r = _end.apply(this, arguments);
@@ -11699,7 +12023,7 @@ fxFilApplyM();
   };
   const _rec = window.fxRec;
   if (typeof _rec === "function") window.fxRec = function () { dirty = true; return _rec.apply(this, arguments); };
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") autoPush(true); });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") { if (dirty) autoPush(true); } else if (Date.now() - last > 300000) autoPush(true); });
   setInterval(() => autoPush(false), 120000);
 
   /* E-mail non confirmé : bouton pour renvoyer l'e-mail de confirmation */
@@ -12322,7 +12646,7 @@ main .fx-pr .pgc{padding:14px 16px}
   const _h = fxOvHide;
   fxOvHide = function () { _h.apply(this, arguments); const e = document.getElementById("pv-s"); if (e) e.remove(); };
   const wipe = () => {
-    try { Object.keys(localStorage).filter((k) => /^(monde_|quiz_|mn_|ult|exo_)/.test(k) && k !== "monde_y2027_v1").forEach((k) => localStorage.removeItem(k)); } catch (e) {}
+    try { Object.keys(localStorage).filter((k) => /^(monde_|mon_|quiz_|mn_|ult|exo_)/.test(k) && k !== "monde_y2027_v1").forEach((k) => localStorage.removeItem(k)); } catch (e) {}
     try { indexedDB.deleteDatabase("monde-content-v1"); } catch (e) {}
   };
   window.fxDelAcc = () => {
